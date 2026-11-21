@@ -1,13 +1,42 @@
+# Dependencies
 node_modules/
+
+# Environment and secrets
 .env
 *.env
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+venv/
+.venv/
+flask/venv/
+flask/.venv/
+instance/
+*.db
+*.sqlite3
+
+# Build output
 dist/
 dist-ssr/
-*.local
+build/
+*.egg-info/
+
+# Logs and local files
 logs/
 *.log
 npm-debug.log*
+*.local
+.DS_Store
+
+# Editors
 .vscode/*
 !.vscode/extensions.json
 .idea/
-.DS_Store
+*.swp
+*.swo
+*.bak
+*.tmp

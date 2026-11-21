@@ -1,0 +1,97 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Warm, light-only Peerly palette: off-white, beige, peach, leaf green, butter yellow. */
+    --background: 45 67% 98%;
+    --foreground: 25 20% 16%;
+    --card: 45 100% 99%;
+    --card-foreground: 25 20% 16%;
+    --popover: 45 100% 99%;
+    --popover-foreground: 25 20% 16%;
+    --primary: 145 42% 27%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 36 45% 93%;
+    --secondary-foreground: 25 20% 20%;
+    --muted: 36 35% 94%;
+    --muted-foreground: 28 12% 45%;
+    --accent: 24 82% 84%;
+    --accent-foreground: 25 20% 16%;
+    --destructive: 8 72% 45%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 35 35% 87%;
+    --input: 35 35% 87%;
+    --ring: 145 42% 32%;
+    --chart-1: 145 42% 30%;
+    --chart-2: 24 82% 62%;
+    --chart-3: 45 85% 55%;
+    --chart-4: 95 30% 45%;
+    --chart-5: 30 30% 42%;
+    --radius: 0.75rem;
+  }
+
+  /* Alias kept so a stray `dark` class still renders the warm light theme. */
+  .dark {
+    --background: 45 67% 98%;
+    --foreground: 25 20% 16%;
+    --card: 45 100% 99%;
+    --card-foreground: 25 20% 16%;
+    --popover: 45 100% 99%;
+    --popover-foreground: 25 20% 16%;
+    --primary: 145 42% 27%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 36 45% 93%;
+    --secondary-foreground: 25 20% 20%;
+    --muted: 36 35% 94%;
+    --muted-foreground: 28 12% 45%;
+    --accent: 24 82% 84%;
+    --accent-foreground: 25 20% 16%;
+    --destructive: 8 72% 45%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 35 35% 87%;
+    --input: 35 35% 87%;
+    --ring: 145 42% 32%;
+    --chart-1: 145 42% 30%;
+    --chart-2: 24 82% 62%;
+    --chart-3: 45 85% 55%;
+    --chart-4: 95 30% 45%;
+    --chart-5: 30 30% 42%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    min-height: 100vh;
+  }
+
+  ::selection {
+    @apply bg-leaf-100 text-leaf-900;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #e2d1b6;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #cbb491;
+}
