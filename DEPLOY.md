@@ -3,7 +3,8 @@
 This document covers setup, configuration, local run, container run, hosting,
 migration, health checks, routine operations, backup, restore and rollback.
 
-The app is **Peerly**. Workspace folder name may still be `F:\studenthub`.
+The app is **Peerly**. Current repository path is `F:\Projects\peerly`.
+Older docs may still mention `F:\studenthub`; that path is stale.
 All paths below assume the repository root containing `backend/`, `frontend/`
 and `flask/`.
 
@@ -33,7 +34,7 @@ Install these on the operator machine:
 | ---------------- | --------------- | ---------------------------------------------- |
 | Node.js          | 20 LTS or newer | backend + frontend (Docker images use Node 20) |
 | npm              | 10+             | workspace scripts                              |
-| Python           | 3.11 (exact)    | Flask service; MediaPipe is pinned `<0.11`     |
+| Python           | 3.11 (exact)    | Flask service. Use NumPy `2.2.6`; see §5.2.    |
 | Firebase CLI     | latest          | deploy rules and indexes                       |
 | Docker + Compose | latest          | optional container run                         |
 | `gcloud` CLI     | latest          | optional backup/restore                        |
@@ -95,12 +96,19 @@ Index definitions live in `firestore.indexes.json`. Deploy them in §3.7.
 1. **Build → Storage → Get started**.
 2. Use the default bucket or create one. Note the bucket name.
 3. Bucket path used by the app:
-   - `projects/{fileName}` — project screenshots, client upload allowed.
+   - `projects/{fileName}` — project screenshots.
    - `files/{fileName}` — general files.
    - `videos/{fileName}` — videos.
-   - `resumes/{fileName}` — PDF resumes, write only, never publicly readable.
+   - `resumes/{fileName}` — PDF resumes, never publicly readable.
 
 Rules live in `storage.rules`. Deploy them in §3.7.
+
+**Storage rule warning.** Current `storage.rules` allows any signed-in user to
+write, overwrite or delete any object under `/files`, `/videos`, `/projects`
+and `/resumes`. Object names carry no owner binding. Tighten rules before
+production: add a UID segment to each path and require
+`request.auth.uid == uid`, or deny client writes and upload through Express.
+Firestore rules are server-only and have no equivalent defect.
 
 **Storage CORS.** The browser uploads project screenshots directly to
 Storage. Add your production origin to `frontend/cors.json` before applying:
@@ -181,6 +189,7 @@ Rule summary:
 - `users/{uid}/private/**` closed to clients.
 - `movies/**` community data readable by all; writes only from Admin SDK.
 - Other collections are server-only. See `firestore.rules` for the full set.
+- Storage rules are broader than Firestore rules. See §3.4 warning.
 
 ---
 
@@ -258,15 +267,28 @@ npm run install:all
 
 ### 5.2 Flask environment
 
+Use Python 3.11. `mediapipe<0.11` is required because the code uses the
+legacy `mp.solutions` API. On MediaPipe 1.x the app falls back to OpenCV Haar
+cascades and prints a warning.
+
+**Before installing.** `flask/requirements.txt` pins `numpy==2.5.5`, which
+requires Python `>=3.12`. It cannot install on Python 3.11. Either patch the
+pin to `numpy==2.2.6` (requires `>=3.10`) or move to Python 3.12 and re-verify
+the MediaPipe fallback. Keep Python 3.11 with the NumPy downgrade: MediaPipe
+`0.10.x` does not support Python 3.12.
+
+Also note `gunicorn==27.0.1` has removed the `eventlet` worker used by
+`flask/Dockerfile`. Pin `gunicorn<26` with eventlet, or switch to a supported
+worker and update `async_mode` in `flask/app.py` to match.
+
+Patch `flask/requirements.txt` first: change `numpy==2.5.5` to
+`numpy==2.2.6`. Then:
+
 ```powershell
 python -m venv flask\.venv
 .\flask\.venv\Scripts\Activate.ps1
 pip install -r flask\requirements.txt
 ```
-
-Use Python 3.11. `mediapipe<0.11` is required because the code uses the
-legacy `mp.solutions` API. On MediaPipe 1.x the app falls back to OpenCV Haar
-cascades and prints a warning.
 
 ### 5.3 Start
 
@@ -398,6 +420,17 @@ VITE_FIREBASE_VAPID_KEY=
 Backend secrets come from `backend/.env` via `env_file`. Already populated by
 §4.1.
 
+**Three blockers before `docker compose up --build`:**
+
+1. `flask/requirements.txt` pins NumPy `2.5.5`; the image is Python 3.11.
+   Change the pin to `numpy==2.2.6` (§5.2), otherwise the image build fails.
+2. `flask/Dockerfile` runs `gunicorn -k eventlet`; Gunicorn 27 removed that
+   worker. Pin `gunicorn<26` or change the worker and `async_mode` together.
+3. `docker-compose.yml:23` sets `VITE_API_URL: /api`. Client code appends
+   `/api/...` (for example `AuthSlice.js:102`), producing `/api/api/user`.
+   Set `VITE_API_URL: ""` and rebuild. Nginx already proxies `/api/` to the
+   backend, so the empty base is correct. Keep `VITE_API_FLASK_URL: /socket.io`.
+
 Build and start:
 
 ```powershell
@@ -522,7 +555,11 @@ unhandled errors as `Unhandled request error:`. Do not log `.env` contents.
 - Re-run `firebase deploy --only firestore:rules,firestore:indexes,storage`
   after any rules change.
 - Re-apply Storage CORS after replacing the bucket.
-- Review `npm audit` monthly and upgrade with a full test pass.
+- Review `npm audit` monthly and upgrade with a full test pass. Current
+  baseline: backend 4 critical / 23 high, frontend 2 critical / 21 high,
+  root 4 high. Treat upgrade as a tracked remediation task.
+- Restrict the YouTube API key by HTTP referrer, API and quota. It ships in
+  the browser bundle via `VITE_YOUTUBE_API_KEY`.
 - Re-run lint, tests and build before every release.
 
 ---
@@ -616,18 +653,33 @@ runbook:
    `/roadmap`, `/roadmap/:id`, etc., while `backend/index.js:93` mounts it at
    `/api/roadmap`. Effective paths are `/api/roadmap/roadmap`. All roadmap UI
    calls fail until the router paths or mount point change.
-2. **P1 — dotenv order.** `backend/index.js:7` and the migration script load
+2. **P0 — Flask image cannot build.** `numpy==2.5.5` needs Python `>=3.12`
+   but `flask/Dockerfile` uses `python:3.11-slim`. Gunicorn 27 also removed
+   the `eventlet` worker used in its CMD. Both need fixes before Docker run.
+3. **P1 — dotenv order.** `backend/index.js:7` and the migration script load
    dotenv after ES module imports. When credentials exist only in `.env`,
    Firebase may initialize before they load. Export env vars in the shell or
    move `import "dotenv/config"` to the first line.
-3. **P1 — demo password exposure.** `VITE_DEMO_PASSWORD` is inlined into the
+4. **P1 — Docker API base doubles `/api`.** `docker-compose.yml:23` sets
+   `VITE_API_URL: /api`; clients append `/api/...`. Requests hit
+   `/api/api/...`. Set it to `""` and rebuild (§9).
+5. **P1 — demo password exposure.** `VITE_DEMO_PASSWORD` is inlined into the
    browser bundle. Leave it empty in every deployed environment.
-4. **P1 — AI failure scoring.** `interviewController.js:138-158` saves
+6. **P1 — AI failure scoring.** `interviewController.js:138-158` saves
    `score: 0` on Gemini failure and lowers `finalScore`. Reset affected
    interviews after the AI recovers.
-5. **P2 — production Storage CORS** missing from `frontend/cors.json`.
-6. **P2 — CORS reflection** when `CORS_ORIGIN` is unset.
-7. **P2 — unvalidated Firestore path IDs** in `ActivityController.js` and
-   `NotesController.js`.
+7. **P1 — Storage rules allow cross-user writes/deletes.** See §3.4 warning.
+8. **P1 — Flask socket rooms have no authorization.** `flask/app.py:16,178-211`
+   allows any origin to join any room by `interviewId`. Verify Firebase ID
+   tokens on connect/join and restrict CORS origins.
+9. **P1 — dependency advisories.** Backend, frontend and root lockfiles all
+   contain critical/high advisories (§11).
+10. **P2 — production Storage CORS** missing from `frontend/cors.json`.
+11. **P2 — CORS reflection** when `CORS_ORIGIN` is unset.
+12. **P2 — unvalidated Firestore path IDs** in `ActivityController.js` and
+    `NotesController.js`.
+13. **Legacy tree.** `CampusCompass/` is ignored and non-canonical, but still
+    contains hardcoded Gmail, Gemini, TinyMCE and YouTube keys. Do not copy it
+    into any live app; rotate those credentials if ever used.
 
 Apply code fixes before treating this runbook as a production sign-off.
