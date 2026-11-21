@@ -2,17 +2,21 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import {
+  Bell,
   Bot,
   CalendarDays,
   ChevronRight,
   Compass,
   FileText,
+  FolderGit2,
   GitPullRequest,
   LayoutDashboard,
+  LayoutGrid,
   ListChecks,
   LogOut,
   Map,
   Menu,
+  Pencil,
   MessageCircle,
   PlayCircle,
   Trophy,
@@ -21,6 +25,10 @@ import {
   X,
 } from "lucide-react";
 import { logoutUser } from "../../Features/Auth/AuthSlice";
+import {
+  disablePushNotifications,
+  enablePushNotifications,
+} from "../../firebase/notifications";
 import { cn } from "@/lib/utils";
 
 const NAV_GROUPS = [
@@ -28,7 +36,8 @@ const NAV_GROUPS = [
     label: "Overview",
     items: [
       { label: "Dashboard", path: "/", icon: LayoutDashboard, exact: true },
-      { label: "Explore", path: "/activities", icon: Compass },
+      { label: "Explore", path: "/explore", icon: Compass },
+      { label: "Activities", path: "/activities", icon: LayoutGrid },
       { label: "Events", path: "/event-tracker", icon: CalendarDays },
       { label: "Leaderboard", path: "/leaderboard", icon: Trophy },
     ],
@@ -48,6 +57,7 @@ const NAV_GROUPS = [
     items: [
       { label: "Profile", path: "/profile", icon: UserRound },
       { label: "Community", path: "/community", icon: Users },
+      { label: "Projects", path: "/projects", icon: FolderGit2 },
       { label: "Learn", path: "/ytcontent", icon: PlayCircle },
       { label: "Contribute", path: "/opensource", icon: GitPullRequest },
     ],
@@ -62,7 +72,7 @@ function Brand({ compact = false }) {
       </span>
       {!compact && (
         <span className="text-lg font-bold tracking-tight text-stone-900">
-          Campus<span className="text-leaf-700">Compass</span>
+          <span className="text-leaf-700">Peerly</span>
         </span>
       )}
     </Link>
@@ -123,6 +133,26 @@ function NavItems({ onNavigate }) {
 function SidebarContent({ onNavigate }) {
   const dispatch = useDispatch();
   const { user } = useSelector((state) => state.auth);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [pushState, setPushState] = useState("idle");
+
+  const notificationsOn = pushState === "on";
+
+  const handleNavigate = () => {
+    setMenuOpen(false);
+    onNavigate?.();
+  };
+
+  const toggleNotifications = async () => {
+    if (notificationsOn) {
+      await disablePushNotifications().catch(() => {});
+      setPushState("idle");
+      return;
+    }
+    setPushState("loading");
+    const result = await enablePushNotifications();
+    setPushState(result.enabled ? "on" : "idle");
+  };
 
   return (
     <div className="flex h-full flex-col bg-beige-50">
@@ -134,35 +164,79 @@ function SidebarContent({ onNavigate }) {
 
       <div className="shrink-0 border-t border-beige-200 p-4">
         {user ? (
-          <div className="space-y-3">
-            <Link
-              to="/profile"
-              onClick={onNavigate}
-              className="flex items-center gap-3 rounded-xl p-2 transition hover:bg-peach-50"
+          <div className="relative">
+            <button
+              type="button"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((open) => !open)}
+              className="flex w-full items-center gap-3 rounded-xl p-2 text-left transition hover:bg-peach-50"
             >
               <img
                 src={user.profilePic?.url || "/dev.png"}
                 alt="Profile"
                 className="h-9 w-9 rounded-full border border-beige-200 bg-peach-50 object-cover"
               />
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold text-stone-900">
                   {user.name || "Student"}
                 </p>
                 <p className="truncate text-xs text-stone-500">{user.email}</p>
               </div>
-            </Link>
-            <button
-              type="button"
-              onClick={() => {
-                dispatch(logoutUser());
-                onNavigate?.();
-              }}
-              className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-rose-600 transition hover:bg-rose-50"
-            >
-              <LogOut size={17} />
-              Log out
+              <ChevronRight
+                size={14}
+                className={cn(
+                  "shrink-0 text-stone-400 transition",
+                  menuOpen && "rotate-90"
+                )}
+              />
             </button>
+
+            {menuOpen && (
+              <div className="absolute bottom-full left-0 right-0 z-10 mb-2 rounded-xl border border-beige-200 bg-beige-50 p-1 shadow-lg">
+                <Link
+                  to="/profile"
+                  onClick={handleNavigate}
+                  className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-stone-600 transition hover:bg-peach-50"
+                >
+                  <UserRound size={16} />
+                  Profile
+                </Link>
+                <Link
+                  to="/profile/edit"
+                  onClick={handleNavigate}
+                  className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-stone-600 transition hover:bg-peach-50"
+                >
+                  <Pencil size={16} />
+                  Edit profile
+                </Link>
+                <button
+                  type="button"
+                  aria-pressed={notificationsOn}
+                  disabled={pushState === "loading"}
+                  onClick={toggleNotifications}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-stone-600 transition hover:bg-peach-50 disabled:opacity-60"
+                >
+                  <Bell size={16} />
+                  {notificationsOn
+                    ? "Notifications on"
+                    : pushState === "loading"
+                      ? "Enabling..."
+                      : "Enable notifications"}
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await disablePushNotifications().catch(() => {});
+                    dispatch(logoutUser());
+                    onNavigate?.();
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-rose-600 transition hover:bg-rose-50"
+                >
+                  <LogOut size={16} />
+                  Log out
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <div className="space-y-2">

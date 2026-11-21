@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import {
   createBrowserRouter,
   createRoutesFromElements,
@@ -11,65 +12,106 @@ import { ToastContainer } from "react-toastify";
 
 import ProtectedRoute from "./components/ProtectedRoute";
 
-// Pages
+// Shell stays eager; every route below loads on demand.
 import Layout from "./Pages/Layout";
-import LandingPage from "./Pages/LandingPage";
-import EventTracker from "./Pages/EventTracker";
-import SignIn from "./Pages/SignIn";
-import SignUp from "./Pages/SignUp";
-import ProfileTracker from "./Pages/ProfileTracker";
-import ProfileEdit from "./Pages/ProfileEdit";
-import Leaderboard from "./Pages/Leaderboard";
-import Roadmap from "./Pages/Roadmap";
-import RoadmapCreate from "./Pages/RoadmapCreate";
-import RoadmapView from "./Pages/RoadmapView";
-import QuestionTrackerPage from "./Pages/QuestionTracker";
+
+const LandingPage = lazy(() => import("./Pages/LandingPage"));
+const EventTracker = lazy(() => import("./Pages/EventTracker"));
+const SignIn = lazy(() => import("./Pages/SignIn"));
+const SignUp = lazy(() => import("./Pages/SignUp"));
+const ProfileTracker = lazy(() => import("./Pages/ProfileTracker"));
+const ProfileEdit = lazy(() => import("./Pages/ProfileEdit"));
+const Leaderboard = lazy(() => import("./Pages/Leaderboard"));
+const Roadmap = lazy(() => import("./Pages/Roadmap"));
+const RoadmapCreate = lazy(() => import("./Pages/RoadmapCreate"));
+const RoadmapView = lazy(() => import("./Pages/RoadmapView"));
+const QuestionTrackerPage = lazy(() => import("./Pages/QuestionTracker"));
+const Projects = lazy(() => import("./Pages/Projects"));
+const ExploreProjects = lazy(() => import("./Pages/Explore"));
+const AddEvent = lazy(() => import("./components/community/AddEvent"));
 
 // AI Interview
-import InterviewDashBord from "./components/AiInterview/InterviewDashBord";
-import JobForm from "./components/AiInterview/JobForm";
-import AiInterview from "./components/AiInterview/AiInterview";
-import AIQuestionsPage from "./components/AiInterview/AIQuestionspage";
-import ScorePage from "./components/AiInterview/ScorePage";
+const InterviewDashBord = lazy(() =>
+  import("./components/AiInterview/InterviewDashBord")
+);
+const JobForm = lazy(() => import("./components/AiInterview/JobForm"));
+const AiInterview = lazy(() =>
+  import("./components/AiInterview/AiInterview")
+);
+const AIQuestionsPage = lazy(() =>
+  import("./components/AiInterview/AIQuestionspage")
+);
+const ScorePage = lazy(() => import("./components/AiInterview/ScorePage"));
 
 // Community
-import CommunityChat from "./components/chat/ChatCommunity";
-import Addactivities from "./components/community/Addactivities";
-import Details from "./components/community/Details";
-import Cards from "./components/community/Cards";
+const CommunityChat = lazy(() =>
+  import("./components/chat/ChatCommunity")
+);
+const Addactivities = lazy(() =>
+  import("./components/community/Addactivities")
+);
+const Details = lazy(() => import("./components/community/Details"));
+const Cards = lazy(() => import("./components/community/Cards"));
 
 // Resume + Chat
-import ATSResume from "./components/chat/ATSResume";
-import ChatGemini from "./components/Chatwithgemini/ChatGemini";
+const ATSResume = lazy(() => import("./components/chat/ATSResume"));
+const ChatGemini = lazy(() =>
+  import("./components/Chatwithgemini/ChatGemini")
+);
 
 // Learning Hub
-import Watch from "./components/YTclone/Watch";
-import HomepageYT from "./components/YTclone/HomepageYT";
+const Watch = lazy(() => import("./components/YTclone/Watch"));
+const HomepageYT = lazy(() => import("./components/YTclone/HomepageYT"));
 
 // Open Source + Question Tracker
-import OpenSourceContribute from "./components/Contribute/OpenSourceContribute";
-import Workspace from "./components/QuestionTracker/Workspace";
-import Explore from "./components/QuestionTracker/Explore";
-import MySheets from "./components/QuestionTracker/MySheets";
-import Notes from "./components/QuestionTracker/Notes";
-import Analysis from "./components/QuestionTracker/Analysis";
-import SheetDetails from "./components/QuestionTracker/SheetDetails";
+const OpenSourceContribute = lazy(() =>
+  import("./components/Contribute/OpenSourceContribute")
+);
+const Workspace = lazy(() =>
+  import("./components/QuestionTracker/Workspace")
+);
+const Explore = lazy(() => import("./components/QuestionTracker/Explore"));
+const MySheets = lazy(() => import("./components/QuestionTracker/MySheets"));
+const Notes = lazy(() => import("./components/QuestionTracker/Notes"));
+const Analysis = lazy(() => import("./components/QuestionTracker/Analysis"));
+const SheetDetails = lazy(() =>
+  import("./components/QuestionTracker/SheetDetails")
+);
 
 // Profile sub-routes
-import CodeforcesProfile from "./components/ProfileTracker/CodeforcesProfile";
-import DevStats from "./components/ProfileTracker/DevStats";
-import LeetCodeStats from "./components/ProfileTracker/LeetCodeStats";
+const CodeforcesProfile = lazy(() =>
+  import("./components/ProfileTracker/CodeforcesProfile")
+);
+const DevStats = lazy(() => import("./components/ProfileTracker/DevStats"));
+const LeetCodeStats = lazy(() =>
+  import("./components/ProfileTracker/LeetCodeStats")
+);
 
 const protectedRoute = (element) => (
   <ProtectedRoute>{element}</ProtectedRoute>
 );
 
+const routeFallback = (
+  <div className="flex min-h-screen items-center justify-center bg-beige-50">
+    <div className="h-10 w-10 animate-spin rounded-full border-2 border-leaf-200 border-t-leaf-700" />
+    <span className="sr-only">Loading page…</span>
+  </div>
+);
+
 const router = createBrowserRouter(
   createRoutesFromElements(
-    <Route path="/" element={<Layout />}>
+    <Route
+      path="/"
+      element={
+        <Suspense fallback={routeFallback}>
+          <Layout />
+        </Suspense>
+      }
+    >
       {/* Public */}
       <Route index element={<LandingPage />} />
       <Route path="event-tracker" element={<EventTracker />} />
+      <Route path="events/new" element={protectedRoute(<AddEvent />)} />
       <Route path="login" element={<SignIn />} />
       <Route path="signup" element={<SignUp />} />
       <Route path="opensource" element={<OpenSourceContribute />} />
@@ -100,6 +142,9 @@ const router = createBrowserRouter(
       <Route path="resume" element={protectedRoute(<ATSResume />)} />
       <Route path="chat" element={protectedRoute(<ChatGemini />)} />
       <Route path="leaderboard" element={protectedRoute(<Leaderboard />)} />
+      <Route path="projects" element={protectedRoute(<Projects />)} />
+      <Route path="explore" element={protectedRoute(<ExploreProjects />)} />
+      <Route path="project/:id" element={protectedRoute(<Projects />)} />
 
       {/* Roadmap */}
       <Route path="roadmap" element={protectedRoute(<Roadmap />)} />

@@ -37,12 +37,13 @@ const ChatFeed = ({ chatHistory = [], activeGroup }) => {
                 </div>
             ) : (
                 messages.map((msg, index) => {
-                    const isOwnMessage = msg?.user === user?.name;
+                    const isOwnMessage =
+                        msg?.uid && msg.uid === (user?.uid || user?.id);
                     const author = msg?.user || "Unknown user";
                     const photo = msg?.profilephoto;
                     return (
                         <div
-                            key={`${msg?.timestamp || "message"}-${index}`}
+                            key={msg?.id || `${msg?.timestamp || "message"}-${index}`}
                             className={`bg-beige-50 mb-4 p-3 rounded-lg max-w-xs ${
                                 isOwnMessage
                                     ? "ml-auto bg-stone-200 text-stone-900 text-right"

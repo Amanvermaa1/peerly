@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { TailSpin } from "react-loader-spinner";
-import { addDoc } from "firebase/firestore";
-import { moviesRef } from "../../firebase/firebase";
+import axios from "axios";
 import swal from "sweetalert";
 import { useNavigate, Link } from "react-router-dom";
 import { imageDb } from "../../firebase/firebase";
@@ -140,7 +139,10 @@ const Addactivities = () => {
     const addMovie = async () => {
         setLoading(true);
         try {
-            await addDoc(moviesRef, form);
+            await axios.post(
+                `${import.meta.env.VITE_API_URL}/api/activities`,
+                form
+            );
             swal({
                 title: "Successfully Added",
                 icon: "success",

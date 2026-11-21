@@ -1,0 +1,120 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    // Profile data is written by the Express API with the Admin SDK.
+    // Token documents stay server-only.
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow write: if false;
+
+      match /private/{docId} {
+        allow read, write: if false;
+      }
+    }
+
+    // Community reads stay public. Posts, comments and reviews are written
+    // only by Express + Admin SDK so author identity stays verified.
+    match /movies/{postId} {
+      allow read: if true;
+      allow write: if false;
+
+      match /comments/{commentId} {
+        allow read: if true;
+        allow write: if false;
+      }
+
+      match /reviews/{reviewId} {
+        allow read: if true;
+        allow write: if false;
+      }
+
+      // Like state is written only by the Express API using the Admin SDK.
+      match /likes/{uid} {
+        allow read: if signedIn();
+        allow write: if false;
+      }
+    }
+
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Groups, chat messages, projects and feedback are read-only for clients.
+    // All writes go through Express + Admin SDK so author and membership come
+    // from the verified Firebase ID token.
+    match /groups/{groupId} {
+      allow read: if signedIn();
+      allow write: if false;
+
+      match /messages/{messageId} {
+        allow read: if signedIn();
+        allow write: if false;
+      }
+    }
+
+    match /projects/{projectId} {
+      allow read: if true;
+      allow write: if false;
+
+      match /feedback/{feedbackId} {
+        allow read: if true;
+        allow write: if false;
+      }
+    }
+
+    match /events/{eventId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /interviews/{interviewId} {
+      allow read, write: if false;
+    }
+
+    match /notes/{noteId} {
+      allow read, write: if false;
+    }
+
+    match /sheets/{sheetId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /questions/{questionId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /resumes/{resumeId} {
+      allow read, write: if false;
+    }
+
+    match /roadmaps/{roadmapId} {
+      allow read, write: if false;
+    }
+
+    match /platformData/{uid}/{platform} {
+      allow read: if isOwner(uid);
+      allow write: if false;
+    }
+
+    match /leaderboard/{uid} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /notificationLog/{logId} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,12 +1,25 @@
-import Interview from "../Model/Interview.js";
+import { randomUUID } from "node:crypto";
+import {
+  createDocument,
+  deleteDocument,
+  getOwnedDocument,
+  listDocuments,
+  updateDocument,
+} from "../Services/Firestore.js";
 import { generateAIAnalysis } from "../utils/feedbackGenerator.js";
 import { generateQuestions } from "../utils/geminiApi.js";
+import { getInterviewId, isOwnedInterview } from "../utils/Validation.js";
+
+const COLLECTION = "interviews";
 
 const isNonEmptyString = (value) =>
   typeof value === "string" && value.trim().length > 0;
 
-const findOwnedInterview = (interviewId, userId) =>
-  Interview.findOne({ _id: interviewId, userId });
+const findOwnedInterview = async (interviewId, ownerUid) => {
+  if (!interviewId || !ownerUid) return null;
+  const interview = await getOwnedDocument(COLLECTION, interviewId, ownerUid);
+  return isOwnedInterview(interview, ownerUid) ? interview : null;
+};
 
 const round2 = (value) => Math.round(value * 100) / 100;
 
@@ -25,8 +38,6 @@ export const createInterview = async (req, res) => {
       });
     }
 
-    const userId = req.user.id;
-
     let questions;
     try {
       questions = await generateQuestions(
@@ -44,6 +55,7 @@ export const createInterview = async (req, res) => {
     }
 
     const formattedQuestions = questions.map((q) => ({
+      _id: randomUUID(),
       questionText: q.question,
       aiAnswer: q.answer,
       userAnswer: null,
@@ -51,15 +63,19 @@ export const createInterview = async (req, res) => {
       score: 0,
     }));
 
-    const newInterview = new Interview({
-      userId,
+    const newInterview = await createDocument(COLLECTION, {
+      ownerUid: req.user.uid,
+      userId: req.user.uid,
       jobRole: jobRole.trim(),
       jobDescription: jobDescription.trim(),
       experienceLevel: experienceLevel.trim(),
+      eyecontact: 0,
+      confidence: 0,
+      posture: 0,
       questions: formattedQuestions,
+      finalScore: 0,
     });
 
-    await newInterview.save();
     return res.status(201).json({
       message: "Interview created successfully",
       interviewId: newInterview._id,
@@ -74,7 +90,7 @@ export const createInterview = async (req, res) => {
 export const getInterviewById = async (req, res) => {
   try {
     const { interviewId } = req.params;
-    const interview = await findOwnedInterview(interviewId, req.user.id);
+    const interview = await findOwnedInterview(interviewId, req.user.uid);
 
     if (!interview) {
       return res.status(404).json({ message: "Interview not found" });
@@ -99,13 +115,13 @@ export const storeUserAnswer = async (req, res) => {
       });
     }
 
-    const interview = await findOwnedInterview(interviewId, req.user.id);
+    const interview = await findOwnedInterview(interviewId, req.user.uid);
     if (!interview) {
       return res.status(404).json({ message: "Interview not found" });
     }
 
     const question = interview.questions.find(
-      (q) => q._id && q._id.toString() === questionId.trim()
+      (q) => q._id && q._id === questionId.trim()
     );
     if (!question) {
       return res.status(404).json({ message: "Question not found" });
@@ -125,24 +141,27 @@ export const storeUserAnswer = async (req, res) => {
     question.aiFeedback = analysis.feedback;
     question.score = score;
 
-    const answeredQuestions = interview.questions.filter(
-      (q) => isNonEmptyString(q.userAnswer)
+    const answeredQuestions = interview.questions.filter((q) =>
+      isNonEmptyString(q.userAnswer)
     );
     const totalScore = answeredQuestions.reduce(
       (sum, q) => sum + (Number(q.score) || 0),
       0
     );
-    interview.finalScore = answeredQuestions.length
+    const finalScore = answeredQuestions.length
       ? round2(totalScore / answeredQuestions.length)
       : 0;
 
-    await interview.save();
+    await updateDocument(COLLECTION, interviewId, {
+      questions: interview.questions,
+      finalScore,
+    });
 
     return res.status(200).json({
       message: "Answer saved successfully",
       feedback: question.aiFeedback,
       score,
-      finalScore: interview.finalScore,
+      finalScore,
       aiError,
     });
   } catch (error) {
@@ -154,7 +173,7 @@ export const storeUserAnswer = async (req, res) => {
 export const handleStoreConfidence = async (req, res) => {
   try {
     const interviewId = req.body?.interviewId || req.params.interviewId;
-    const { confidence, eyecontact } = req.body || {};
+    const { confidence, eyecontact, posture } = req.body || {};
 
     const parseMetric = (value) => {
       if (value === undefined || value === null || value === "") return undefined;
@@ -165,30 +184,36 @@ export const handleStoreConfidence = async (req, res) => {
 
     const parsedConfidence = parseMetric(confidence);
     const parsedEyeContact = parseMetric(eyecontact);
+    const parsedPosture = parseMetric(posture);
 
     if (
       parsedConfidence === null ||
       parsedEyeContact === null ||
-      (parsedConfidence === undefined && parsedEyeContact === undefined)
+      parsedPosture === null ||
+      (parsedConfidence === undefined &&
+        parsedEyeContact === undefined &&
+        parsedPosture === undefined)
     ) {
       return res.status(400).json({
-        message: "confidence and eyecontact must be numbers between 0 and 100",
+        message: "confidence, eyecontact and posture must be numbers between 0 and 100",
       });
     }
 
-    const interview = await findOwnedInterview(interviewId, req.user.id);
+    const interview = await findOwnedInterview(interviewId, req.user.uid);
     if (!interview) {
       return res.status(404).json({ message: "Interview not found" });
     }
 
-    if (parsedConfidence !== undefined) interview.confidence = parsedConfidence;
-    if (parsedEyeContact !== undefined) interview.eyecontact = parsedEyeContact;
+    const updates = {};
+    if (parsedConfidence !== undefined) updates.confidence = parsedConfidence;
+    if (parsedEyeContact !== undefined) updates.eyecontact = parsedEyeContact;
+    if (parsedPosture !== undefined) updates.posture = parsedPosture;
 
-    await interview.save();
+    const updated = await updateDocument(COLLECTION, interviewId, updates);
 
     return res.status(200).json({
       message: "Metrics updated successfully",
-      interview,
+      interview: updated,
     });
   } catch (error) {
     console.error("Error storing interview metrics:", error);
@@ -198,13 +223,15 @@ export const handleStoreConfidence = async (req, res) => {
 
 export const getUserInterviews = async (req, res) => {
   try {
-    const userId = req.user.id;
-
-    if (!userId) {
+    const ownerUid = req.user.uid;
+    if (!ownerUid) {
       return res.status(400).json({ message: "User ID is required!" });
     }
 
-    const interviews = await Interview.find({ userId }).sort({ createdAt: -1 });
+    const interviews = await listDocuments(COLLECTION, {
+      where: [["ownerUid", "==", ownerUid]],
+      orderBy: [["createdAt", "desc"]],
+    });
     return res.status(200).json(interviews);
   } catch (error) {
     console.error("Error fetching user interviews:", error);
@@ -215,11 +242,7 @@ export const getUserInterviews = async (req, res) => {
 export const deleteInterviewById = async (req, res) => {
   try {
     const { interviewId } = req.params;
-
-    const interview = await Interview.findOneAndDelete({
-      _id: interviewId,
-      userId: req.user.id,
-    });
+    const interview = await findOwnedInterview(interviewId, req.user.uid);
 
     if (!interview) {
       return res
@@ -227,6 +250,7 @@ export const deleteInterviewById = async (req, res) => {
         .json({ message: "Interview not found or unauthorized" });
     }
 
+    await deleteDocument(COLLECTION, interviewId);
     return res.status(200).json({ message: "Interview deleted successfully" });
   } catch (error) {
     console.error("Error deleting interview:", error);
@@ -237,29 +261,31 @@ export const deleteInterviewById = async (req, res) => {
 /** Reset all answers, feedback, scores and metrics for an owned interview. */
 export const resetInterview = async (req, res) => {
   try {
-    const interviewId = req.params.interviewId || req.body?.interviewId;
-    const interview = await findOwnedInterview(interviewId, req.user.id);
+    const interviewId = getInterviewId(req);
+    const interview = await findOwnedInterview(interviewId, req.user.uid);
 
     if (!interview) {
       return res.status(404).json({ message: "Interview not found" });
     }
 
-    interview.questions.forEach((question) => {
-      question.userAnswer = null;
-      question.aiFeedback = null;
-      question.score = 0;
+    const questions = interview.questions.map((question) => ({
+      ...question,
+      userAnswer: null,
+      aiFeedback: null,
+      score: 0,
+    }));
+
+    const updated = await updateDocument(COLLECTION, interviewId, {
+      questions,
+      finalScore: 0,
+      confidence: 0,
+      eyecontact: 0,
+      posture: 0,
     });
-    interview.markModified("questions");
-
-    interview.finalScore = 0;
-    interview.confidence = 0;
-    interview.eyecontact = 0;
-
-    await interview.save();
 
     return res.status(200).json({
       message: "Interview reset successfully",
-      interview,
+      interview: updated,
     });
   } catch (error) {
     console.error("Error resetting interview:", error);

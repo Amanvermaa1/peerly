@@ -1,10 +1,39 @@
-import mongoose from "mongoose";
-import Note from "../Model/Notes.js";
+import {
+  createDocument,
+  deleteDocument,
+  getDocument,
+  listDocuments,
+  setDocument,
+} from "../Services/Firestore.js";
 
-// Create a new note
+const NOTES = "notes";
+const validId = (value) => typeof value === "string" && value.length > 0 && !value.includes("/");
+
+const formatNoteResponse = async (note) => {
+  const result = {
+    noteId: note._id,
+    type: note.type,
+    content: note.content,
+  };
+
+  if (note.type === "question") {
+    const questionId = note.questionId || note.question_id;
+    if (questionId) {
+      const title =
+        note.questionTitle ||
+        (await getDocument(`questions/${questionId}`))?.title ||
+        "";
+      result.question = { id: questionId, title };
+    }
+  }
+
+  if (note.type === "general") result.noteName = note.noteName;
+  return result;
+};
+
 const createNote = async (req, res) => {
   try {
-    const userId = req.user.id;
+    const ownerUid = req.user.uid;
     const { type, content, question_id, noteName } = req.body;
 
     if (!type || !content) {
@@ -28,32 +57,28 @@ const createNote = async (req, res) => {
       });
     }
 
-    const newNote = new Note({
-      user: userId,
+    const note = await createDocument(NOTES, {
+      ownerUid,
       type,
       content,
-      question_id: type === "question" ? question_id : undefined,
-      noteName: type === "general" ? noteName : undefined,
+      ...(type === "question" ? { questionId: String(question_id) } : {}),
+      ...(type === "general" ? { noteName } : {}),
     });
-
-    await newNote.save();
 
     return res.status(201).json({
       success: true,
       message: "Note created successfully",
-      note: formatNoteResponse(newNote),
+      note: await formatNoteResponse(note),
     });
   } catch (error) {
     console.error("Error creating note:", error);
-    res.status(500).json({ success: false, message: "Internal Server Error" });
+    return res.status(500).json({ success: false, message: "Internal Server Error" });
   }
 };
 
-// Update a note
 const handleUpdateNotes = async (req, res) => {
   try {
     const { noteId, content, noteName } = req.body;
-    const userId = req.user.id;
 
     if (!noteId || !content) {
       return res.status(400).json({
@@ -62,190 +87,125 @@ const handleUpdateNotes = async (req, res) => {
       });
     }
 
-    const note = await Note.findById(noteId);
-
+    const note = await getDocument(`${NOTES}/${noteId}`);
     if (!note) {
-      return res.status(404).json({
-        success: false,
-        message: "Note not found",
-      });
+      return res.status(404).json({ success: false, message: "Note not found" });
+    }
+    if (note.ownerUid !== req.user.uid) {
+      return res.status(403).json({ success: false, message: "Unauthorized" });
     }
 
-    if (note.user.toString() !== userId) {
-      return res.status(403).json({
-        success: false,
-        message: "Unauthorized",
-      });
-    }
-
-    note.content = content;
-    if (note.type === "general" && noteName) {
-      note.noteName = noteName;
-    }
-
-    await note.save();
+    const updated = await setDocument(NOTES, noteId, {
+      content,
+      ...(note.type === "general" && noteName ? { noteName } : {}),
+    });
 
     return res.status(200).json({
       success: true,
       message: "Note updated successfully",
-      note: formatNoteResponse(note),
+      note: await formatNoteResponse(updated),
     });
   } catch (error) {
     console.error("Error updating note:", error);
-    return res.status(500).json({
-      success: false,
-      message: "Server error",
-    });
+    return res.status(500).json({ success: false, message: "Server error" });
   }
 };
 
-// Get user's general notes
 const getUserNotes = async (req, res) => {
   try {
-    const userId = req.user.id;
-    const notes = await Note.find({ user: userId, type: "general" });
+    const notes = (await listDocuments(NOTES, {
+      where: [["ownerUid", "==", req.user.uid]],
+    })).filter((note) => note.type === "general");
 
     return res.status(200).json({
       success: true,
-      notes: notes.map(formatNoteResponse),
+      notes: await Promise.all(notes.map(formatNoteResponse)),
       message: notes.length
         ? "General notes fetched successfully"
         : "No general notes found",
     });
   } catch (error) {
     console.error("Error fetching general notes:", error);
-    res.status(500).json({ success: false, message: "Server error" });
+    return res.status(500).json({ success: false, message: "Server error" });
   }
 };
 
-// Get user's question notes
 const getUserQuestionNotes = async (req, res) => {
   try {
-    const userId = req.user.id;
-    const notes = await Note.find({ user: userId, type: "question" }).populate(
-      "question_id",
-      "title"
-    );
+    const notes = (await listDocuments(NOTES, {
+      where: [["ownerUid", "==", req.user.uid]],
+    })).filter((note) => note.type === "question");
 
     return res.status(200).json({
       success: true,
-      notes: notes.map(formatNoteResponse),
+      notes: await Promise.all(notes.map(formatNoteResponse)),
       message: notes.length
         ? "Question notes fetched successfully"
         : "No question notes found",
     });
   } catch (error) {
     console.error("Error fetching question notes:", error);
-    res.status(500).json({ success: false, message: "Server error" });
+    return res.status(500).json({ success: false, message: "Server error" });
   }
 };
 
-// Get note by ID (with question title and description if applicable)
 const handleGetNoteById = async (req, res) => {
   try {
     const { noteId } = req.params;
-    const userId = req.user.id;
-
-    if (!mongoose.Types.ObjectId.isValid(noteId)) {
+    if (!validId(noteId)) {
       return res.status(400).json({
         success: false,
         message: "Invalid note ID format",
       });
     }
 
-    const note = await Note.findById(noteId).populate("question_id", "title");
-
+    const note = await getDocument(`${NOTES}/${noteId}`);
     if (!note) {
-      return res
-        .status(404)
-        .json({ success: false, message: "Note not found" });
+      return res.status(404).json({ success: false, message: "Note not found" });
     }
-
-    if (note.user.toString() !== userId) {
-      return res.status(403).json({
-        success: false,
-        message: "Unauthorized",
-      });
+    if (note.ownerUid !== req.user.uid) {
+      return res.status(403).json({ success: false, message: "Unauthorized" });
     }
 
     return res.status(200).json({
       success: true,
       message: "Note fetched successfully",
-      note: formatNoteResponse(note),
+      note: await formatNoteResponse(note),
     });
   } catch (error) {
     console.error("Error fetching note:", error);
-    return res.status(500).json({
-      success: false,
-      message: "Server error",
-    });
+    return res.status(500).json({ success: false, message: "Server error" });
   }
 };
 
-// Format response
-const formatNoteResponse = (note) => ({
-  noteId: note._id,
-  type: note.type,
-  content: note.content,
-  ...(note.type === "question" && note.question_id
-    ? {
-        question: {
-          id: note.question_id._id,
-          title: note.question_id.title,
-        },
-      }
-    : {}),
-  ...(note.type === "general"
-    ? {
-        noteName: note.noteName,
-      }
-    : {}),
-});
-
-// Delete a note
 const handleDeleteNote = async (req, res) => {
   try {
     const { noteId } = req.params;
-    const userId = req.user.id;
-
-    if (!mongoose.Types.ObjectId.isValid(noteId)) {
+    if (!validId(noteId)) {
       return res.status(400).json({
         success: false,
         message: "Invalid note ID format",
       });
     }
 
-    const note = await Note.findById(noteId);
-
+    const note = await getDocument(`${NOTES}/${noteId}`);
     if (!note) {
-      return res.status(404).json({
-        success: false,
-        message: "Note not found",
-      });
+      return res.status(404).json({ success: false, message: "Note not found" });
+    }
+    if (note.ownerUid !== req.user.uid) {
+      return res.status(403).json({ success: false, message: "Unauthorized" });
     }
 
-    if (note.user.toString() !== userId) {
-      return res.status(403).json({
-        success: false,
-        message: "Unauthorized",
-      });
-    }
-
-    await Note.findByIdAndDelete(noteId);
-
+    await deleteDocument(NOTES, noteId);
     return res.status(200).json({
       success: true,
       message: "Note deleted successfully",
     });
   } catch (error) {
     console.error("Error deleting note:", error);
-    return res.status(500).json({
-      success: false,
-      message: "Server error",
-    });
+    return res.status(500).json({ success: false, message: "Server error" });
   }
 };
-
 
 export {
   createNote,

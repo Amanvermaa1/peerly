@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
+import { useSelector } from 'react-redux';
 import {
+  Bell,
   Loader2,
   ChevronLeft,
   ChevronRight,
@@ -16,6 +18,8 @@ import {
   TooltipTrigger,
 } from '../ui/tooltip';
 import { Button } from '../ui/button';
+
+const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:4000').replace(/\/$/, '');
 
 /* ================= UTILITIES (UNCHANGED) ================= */
 const getDaysInMonth = (date) => {
@@ -95,7 +99,7 @@ const CalendarHeader = ({ currentMonth, prevMonth, nextMonth }) => (
 );
 
 /* ================= EVENT ITEM ================= */
-const EventItem = ({ event }) => {
+const EventItem = ({ event, onToggleReminder }) => {
   const colors = {
     leetcode: '#FFA116',
     codeforces: '#047857',
@@ -143,7 +147,7 @@ const EventItem = ({ event }) => {
           <p className="text-xs text-stone-700 mb-2">
             Duration: {formatDuration(new Date(event.startTime), new Date(event.endTime))}
           </p>
-          <div className="flex justify-between">
+          <div className="flex flex-wrap justify-between gap-2">
             <button
               onClick={addToCalendar}
               className="text-xs text-emerald-700 hover:underline flex items-center"
@@ -151,14 +155,25 @@ const EventItem = ({ event }) => {
               <CalendarIcon className="h-3 w-3 mr-1" />
               Add to Calendar
             </button>
-            <a
-              href={event.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-xs text-emerald-700 hover:underline flex items-center"
-            >
-              Visit <ExternalLink className="h-3 w-3 ml-1" />
-            </a>
+            {event.source === 'campus' && (
+              <button
+                onClick={() => onToggleReminder(event)}
+                className="text-xs text-emerald-700 hover:underline flex items-center"
+              >
+                <Bell className="h-3 w-3 mr-1" />
+                {event.subscribed ? 'Reminder on' : 'Remind me'}
+              </button>
+            )}
+            {event.url && (
+              <a
+                href={event.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs text-emerald-700 hover:underline flex items-center"
+              >
+                Visit <ExternalLink className="h-3 w-3 ml-1" />
+              </a>
+            )}
           </div>
         </TooltipContent>
       </Tooltip>
@@ -172,47 +187,91 @@ export default function Calendar() {
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const user = useSelector((state) => state.auth.user);
+  const uid = user?.uid || user?.id;
 
   const daysOfWeek = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+  const toggleReminder = async (event) => {
+    if (!uid) return;
+    try {
+      await axios.post(
+        `${API_BASE}/api/events/${event.eventId}/${event.subscribed ? 'unsubscribe' : 'subscribe'}`
+      );
+      setEvents((current) =>
+        current.map((item) =>
+          item.id === event.id ? { ...item, subscribed: !item.subscribed } : item
+        )
+      );
+    } catch {
+      setError('Could not update reminder');
+    }
+  };
 
   useEffect(() => {
     const loadEvents = async () => {
       setLoading(true);
       setError(null);
-      try {
-        const start = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1);
-        const end = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 0);
-        const res = await axios.get(
+      const start = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1);
+      const end = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 0);
+
+      const [contestResult, campusResult] = await Promise.allSettled([
+        axios.get(
           `https://node.codolio.com/api/contest-calendar/v1/all/get-contests?startDate=${start.toISOString().split('T')[0]}&endDate=${end.toISOString().split('T')[0]}`,
-          // The app sets a global JWT Authorization header; never send it to a third party.
+          // The app sets a global Authorization header; never send it to a third party.
           { headers: { Authorization: null } }
-        );
+        ),
+        axios.get(`${API_BASE}/api/events?upcoming=true`),
+      ]);
 
-        const contests = res?.data?.data;
-        if (!Array.isArray(contests)) throw new Error('Unexpected response');
+      const contests =
+        contestResult.status === 'fulfilled' && Array.isArray(contestResult.value?.data?.data)
+          ? contestResult.value.data.data
+          : [];
+      const campus =
+        campusResult.status === 'fulfilled' && Array.isArray(campusResult.value?.data)
+          ? campusResult.value.data
+          : [];
 
-        setEvents(
-          contests
-            .filter((c) => c && c.contestStartDate && c.contestEndDate)
-            .map((c) => ({
-              id: c._id || c.contestUrl,
-              title: c.contestName || 'Contest',
-              platform: c.platform,
-              startTime: new Date(c.contestStartDate),
-              endTime: new Date(c.contestEndDate),
-              url: c.contestUrl,
-            }))
-            .filter((e) => !Number.isNaN(e.startTime.getTime()) && !Number.isNaN(e.endTime.getTime()))
-        );
-      } catch {
-        setError('Failed to load contests');
-      } finally {
-        setLoading(false);
+      const contestEvents = contests
+        .filter((c) => c && c.contestStartDate && c.contestEndDate)
+        .map((c) => ({
+          id: c._id || c.contestUrl,
+          title: c.contestName || 'Contest',
+          platform: c.platform,
+          startTime: new Date(c.contestStartDate),
+          endTime: new Date(c.contestEndDate),
+          url: c.contestUrl,
+        }));
+
+      const campusEvents = campus
+        .filter((e) => e && e.startAt && e.endAt)
+        .map((e) => ({
+          id: `campus-${e._id}`,
+          eventId: e._id,
+          title: e.title,
+          platform: 'campus',
+          startTime: new Date(e.startAt),
+          endTime: new Date(e.endAt),
+          deadline: e.registrationDeadline,
+          url: e.url,
+          source: 'campus',
+          subscribed: Array.isArray(e.subscribers) && e.subscribers.includes(uid),
+        }));
+
+      setEvents(
+        [...contestEvents, ...campusEvents].filter(
+          (e) => !Number.isNaN(e.startTime.getTime()) && !Number.isNaN(e.endTime.getTime())
+        )
+      );
+      if (contestResult.status !== 'fulfilled' && campusResult.status !== 'fulfilled') {
+        setError('Failed to load events');
       }
+      setLoading(false);
     };
 
     loadEvents();
-  }, [currentMonth]);
+  }, [currentMonth, uid]);
 
   const days = getDaysInMonth(currentMonth);
   const empty = Array(days[0].getDay()).fill(null);
@@ -270,7 +329,7 @@ export default function Calendar() {
 
                   <div className="space-y-1 max-h-24 overflow-y-auto">
                     {dayEvents.slice(0, 3).map((e) => (
-                      <EventItem key={e.id} event={e} />
+                      <EventItem key={e.id} event={e} onToggleReminder={toggleReminder} />
                     ))}
                     {dayEvents.length > 3 && (
                       <p className="text-[11px] text-emerald-700 pl-1">+{dayEvents.length - 3} more</p>

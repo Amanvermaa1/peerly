@@ -1,5 +1,4 @@
-import User from "../Model/User.js";
-import Resume from "../Model/Resume.js";
+import { listDocuments } from "../Services/Firestore.js";
 
 const clamp = (value, max) => Math.min(Math.max(value, 0), max);
 
@@ -10,16 +9,16 @@ const clamp = (value, max) => Math.min(Math.max(value, 0), max);
 const handleGetLeaderboard = async (req, res) => {
   try {
     const [users, resumes] = await Promise.all([
-      User.find({}).select("name profilePic platforms sheets").lean(),
-      Resume.find({}).select("userId data createdAt").lean(),
+      listDocuments("users"),
+      listDocuments("resumes"),
     ]);
 
     const resumeMap = new Map(
-      resumes.map((resume) => [resume.userId.toString(), resume])
+      resumes.map((resume) => [String(resume.userId || resume._id), resume])
     );
 
     const leaderboardUsers = users.map((user) => {
-      const resume = resumeMap.get(user._id.toString());
+      const resume = resumeMap.get(String(user._id));
       const data = resume?.data || {};
 
       const skills = Array.isArray(data.skills)

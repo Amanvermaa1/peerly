@@ -5,6 +5,8 @@ node_modules/
 .env
 *.env
 !.env.example
+*firebase*service-account*.json
+firebase-debug.log
 
 # Python
 __pycache__/
@@ -40,3 +42,5 @@ npm-debug.log*
 *.swo
 *.bak
 *.tmp
+
+CampusCompass

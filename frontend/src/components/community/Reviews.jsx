@@ -1,16 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
+import axios from "axios";
 import { db } from "../../firebase/firebase";
-import {
-    addDoc,
-    collection,
-    doc,
-    updateDoc,
-    deleteDoc,
-    getDoc,
-    getDocs,
-    query,
-    orderBy,
-} from "firebase/firestore";
+import { collection, getDocs, query, orderBy } from "firebase/firestore";
 import { ThreeDots } from "react-loader-spinner";
 import swal from "sweetalert";
 import { useNavigate } from "react-router-dom";
@@ -69,13 +60,10 @@ const Reviews = ({ id }) => {
         setLoading(true);
         setError("");
         try {
-            await addDoc(collection(db, "movies", id, "reviews"), {
-                rating,
-                text: form.trim(),
-                author: currentUser,
-                createdAt: new Date().toISOString(),
-                postId: id,
-            });
+            await axios.post(
+                `${import.meta.env.VITE_API_URL}/api/activities/${id}/reviews`,
+                { rating, text: form.trim() }
+            );
             setForm("");
             setRating(0);
             await refreshReviews();
@@ -92,12 +80,9 @@ const Reviews = ({ id }) => {
             return;
         }
         try {
-            const reviewRef = doc(db, "movies", id, "reviews", reviewId);
-            const reviewDoc = await getDoc(reviewRef);
-            if (!reviewDoc.exists()) return;
-
-            const currentLikes = Number(reviewDoc.data()?.likes) || 0;
-            await updateDoc(reviewRef, { likes: currentLikes + 1 });
+            await axios.post(
+                `${import.meta.env.VITE_API_URL}/api/activities/${id}/reviews/${reviewId}/like`
+            );
             await refreshReviews();
         } catch (err) {
             setError(err?.message || "Could not like this review.");
@@ -128,7 +113,9 @@ const Reviews = ({ id }) => {
         if (!confirmed) return;
 
         try {
-            await deleteDoc(doc(db, "movies", id, "reviews", reviewId));
+            await axios.delete(
+                `${import.meta.env.VITE_API_URL}/api/activities/${id}/reviews/${reviewId}`
+            );
             await refreshReviews();
         } catch (err) {
             setError(err?.message || "Could not delete this review.");

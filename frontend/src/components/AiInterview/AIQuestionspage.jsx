@@ -62,6 +62,7 @@ const AIInterviewPage = () => {
     const [averageMetrics, setAverageMetrics] = useState({
         confidence: 0,
         eyeContact: 0,
+        posture: 0,
     });
     const [totalFaces, setTotalFaces] = useState(0);
     const [warnings, setWarnings] = useState([]);
@@ -71,6 +72,7 @@ const AIInterviewPage = () => {
     const canvasRef = useRef(null);
     const socketRef = useRef(null);
     const frameIntervalRef = useRef(null);
+    const postureSamplesRef = useRef([]);
     const ttsTimeoutRef = useRef(null);
     const lastViolationRef = useRef({});
     const terminationHandledRef = useRef(false);
@@ -226,6 +228,46 @@ const AIInterviewPage = () => {
             });
     }, []);
 
+    // Persist averaged session metrics. Used by both normal finish and the
+    // automatic termination path so neither leaves the score page empty.
+    const persistMetrics = useCallback(async () => {
+        const validMetrics = allMetricsData.filter(
+            (metric) =>
+                Number.isFinite(metric.confidence) &&
+                Number.isFinite(metric.eyeContact)
+        );
+        const average = (key) =>
+            validMetrics.length
+                ? validMetrics.reduce((sum, metric) => sum + metric[key], 0) /
+                  validMetrics.length
+                : 0;
+        const samples = postureSamplesRef.current;
+        const posture = samples.length
+            ? samples.reduce((sum, value) => sum + value, 0) / samples.length
+            : 0;
+
+        try {
+            const response = await axios.post(
+                `${import.meta.env.VITE_API_URL}/api/aiinterview/expression`,
+                {
+                    interviewId,
+                    confidence: average("confidence").toFixed(2),
+                    eyecontact: average("eyeContact").toFixed(2),
+                    posture: posture.toFixed(2),
+                }
+            );
+            toast.success(
+                response?.data?.message || "Interview completed successfully!",
+                { position: "top-center", autoClose: 3000 }
+            );
+        } catch (error) {
+            toast.error(
+                error.response?.data?.message || "Failed to save interview metrics",
+                { position: "top-center", autoClose: 3000 }
+            );
+        }
+    }, [allMetricsData, interviewId]);
+
     // Warnings and automatic termination
     useEffect(() => {
         if (warningCount >= WARNING_THRESHOLD) setShowWarningModal(true);
@@ -238,9 +280,11 @@ const AIInterviewPage = () => {
                 position: "top-center",
                 autoClose: 3000,
             });
-            navigate(`/AI-Interivew/${interviewId}/score`);
+            persistMetrics().finally(() => {
+                navigate(`/AI-Interivew/${interviewId}/score`);
+            });
         }
-    }, [warningCount, interviewId, navigate]);
+    }, [warningCount, interviewId, navigate, persistMetrics]);
 
     // Save answer to backend. Reused by the Save button and by Finish.
     const saveAnswer = useCallback(
@@ -308,38 +352,7 @@ const AIInterviewPage = () => {
     };
 
     const navigateToScore = async () => {
-        const validMetrics = allMetricsData.filter(
-            (metric) =>
-                Number.isFinite(metric.confidence) &&
-                Number.isFinite(metric.eyeContact)
-        );
-        const average = (key) =>
-            validMetrics.length
-                ? validMetrics.reduce((sum, metric) => sum + metric[key], 0) /
-                  validMetrics.length
-                : 0;
-        const confidence = toFiniteNumber(average("confidence").toFixed(2));
-        const eyeContact = toFiniteNumber(average("eyeContact").toFixed(2));
-
-        try {
-            const response = await axios.post(
-                `${import.meta.env.VITE_API_URL}/api/aiinterview/expression`,
-                {
-                    interviewId,
-                    confidence: confidence.toFixed(2),
-                    eyecontact: eyeContact.toFixed(2),
-                }
-            );
-            toast.success(
-                response?.data?.message || "Interview completed successfully!",
-                { position: "top-center", autoClose: 3000 }
-            );
-        } catch (error) {
-            toast.error(
-                error.response?.data?.message || "Failed to save interview metrics",
-                { position: "top-center", autoClose: 3000 }
-            );
-        }
+        await persistMetrics();
         speakText("Interview completed. Now showing your results.");
         navigate(`/AI-Interivew/${interviewId}/score`);
     };
@@ -413,7 +426,10 @@ const AIInterviewPage = () => {
             }, 1000);
         };
 
-        const handleConnect = () => startFrameInterval();
+        const handleConnect = () => {
+            socket.emit("join_interview", { interviewId });
+            startFrameInterval();
+        };
         const handleDisconnect = () => stopFrameInterval();
 
         const handleFaceData = (data) => {
@@ -438,6 +454,18 @@ const AIInterviewPage = () => {
             }
 
             const timestamp = new Date().toISOString();
+            const postureScore = data?.posture_score;
+            let postureAverage = 0;
+            if (Number.isFinite(postureScore)) {
+                postureSamplesRef.current = [
+                    ...postureSamplesRef.current,
+                    postureScore,
+                ].slice(-MAX_METRIC_SAMPLES);
+                const samples = postureSamplesRef.current;
+                postureAverage =
+                    samples.reduce((sum, value) => sum + value, 0) / samples.length;
+            }
+
             const detailedMetrics = faces
                 .map((face) => ({
                     confidence: toFiniteNumber(face?.confidence) * 100,
@@ -450,22 +478,24 @@ const AIInterviewPage = () => {
                         Number.isFinite(metric.eyeContact)
                 );
 
-            if (detailedMetrics.length === 0) return;
-
             setAllMetricsData((prev) =>
                 [...prev, ...detailedMetrics].slice(-MAX_METRIC_SAMPLES)
             );
 
             const average = (key) =>
-                detailedMetrics.reduce((sum, metric) => sum + metric[key], 0) /
-                detailedMetrics.length;
+                detailedMetrics.length
+                    ? detailedMetrics.reduce(
+                          (sum, metric) => sum + metric[key],
+                          0
+                      ) / detailedMetrics.length
+                    : 0;
             const confidence = average("confidence");
             const eyeContact = average("eyeContact");
-            setAverageMetrics({ confidence, eyeContact });
+            setAverageMetrics({ confidence, eyeContact, posture: postureAverage });
             setMetricsHistory((prev) =>
                 [
                     ...prev.slice(-(MAX_HISTORY_POINTS - 1)),
-                    { confidence, eyeContact, timestamp },
+                    { confidence, eyeContact, posture: postureAverage, timestamp },
                 ].slice(-MAX_HISTORY_POINTS)
             );
         };
@@ -476,6 +506,7 @@ const AIInterviewPage = () => {
         if (socket.connected) startFrameInterval();
 
         return () => {
+            socket.emit("leave_interview", { interviewId });
             stopFrameInterval();
             socket.off("connect", handleConnect);
             socket.off("disconnect", handleDisconnect);
@@ -483,7 +514,7 @@ const AIInterviewPage = () => {
             socket.disconnect();
             if (socketRef.current === socket) socketRef.current = null;
         };
-    }, [drawBoundingBoxes, registerViolation]);
+    }, [drawBoundingBoxes, interviewId, registerViolation]);
 
     if (loading || !interview) {
         return (
@@ -670,7 +701,7 @@ const AIInterviewPage = () => {
                         </div>
 
                         {/* METRICS */}
-                        <div className="grid grid-cols-3 gap-3">
+                        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                             <div className="bg-beige-50 border border-stone-200 rounded-lg p-3">
                                 <p className="text-xs text-stone-900">Faces</p>
                                 <p className="text-2xl font-bold text-stone-900">{totalFaces}</p>
@@ -690,6 +721,14 @@ const AIInterviewPage = () => {
                                     {toFiniteNumber(averageMetrics.eyeContact).toFixed(1)}%
                                 </p>
                                 <Progress value={toFiniteNumber(averageMetrics.eyeContact)} />
+                            </div>
+
+                            <div className="bg-beige-50 border border-stone-200 rounded-lg p-3">
+                                <p className="text-xs text-stone-700">Posture</p>
+                                <p className="text-2xl font-bold text-amber-700">
+                                    {toFiniteNumber(averageMetrics.posture).toFixed(1)}%
+                                </p>
+                                <Progress value={toFiniteNumber(averageMetrics.posture)} />
                             </div>
                         </div>
 
@@ -718,6 +757,7 @@ const AIInterviewPage = () => {
                                     <Legend />
                                     <Line dataKey="confidence" stroke="#047857" strokeWidth={2} />
                                     <Line dataKey="eyeContact" stroke="#f59e0b" strokeWidth={2} />
+                                    <Line dataKey="posture" stroke="#a16207" strokeWidth={2} />
                                 </LineChart>
                             </ResponsiveContainer>
                         </div>

@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import axios from "axios";
 import { db } from "../../firebase/firebase";
 import {
     doc,
     getDoc,
     getDocs,
-    addDoc,
-    updateDoc,
     collection,
     query,
     orderBy,
@@ -85,17 +84,35 @@ const Details = () => {
     loadComments();
   }, [id]);
 
-  // The like count is persisted to Firestore; whether *you* liked it is
-  // remembered on this device (Firebase Auth is not wired up here).
+  // Likes live in the Express API; Firestore still owns post content/comments.
   useEffect(() => {
-    if (!id) return;
-    try {
-      const key = `activity-like:${id}:${user?.uid || user?.email || "anonymous"}`;
-      setData((prev) => ({ ...prev, isLiked: localStorage.getItem(key) === "true" }));
-    } catch {
-      // localStorage may be disabled.
-    }
-  }, [id, user]);
+    if (!id) return undefined;
+    let active = true;
+
+    const loadLike = async () => {
+      try {
+        const response = await axios.get(
+          `${import.meta.env.VITE_API_URL}/api/activities/${id}/like`
+        );
+        if (!active) return;
+        const likeCount = Number(response.data?.likeCount);
+        setData((prev) => ({
+          ...prev,
+          isLiked: Boolean(response.data?.liked),
+          likeCount: Number.isFinite(likeCount)
+            ? Math.max(0, likeCount)
+            : prev.likeCount,
+        }));
+      } catch {
+        // Like state is optional; keep the Firestore values in place.
+      }
+    };
+
+    loadLike();
+    return () => {
+      active = false;
+    };
+  }, [id]);
 
   const toggleLike = async () => {
     if (!user) {
@@ -103,19 +120,19 @@ const Details = () => {
       return;
     }
 
-    const newIsLiked = !data.isLiked;
-    const newLikeCount = Math.max(
-      0,
-      (Number(data.likeCount) || 0) + (newIsLiked ? 1 : -1)
-    );
-    setData((prev) => ({ ...prev, isLiked: newIsLiked, likeCount: newLikeCount }));
-
     try {
-      await updateDoc(doc(db, "movies", id), { likeCount: newLikeCount });
-      localStorage.setItem(
-        `activity-like:${id}:${user?.uid || user?.email || "anonymous"}`,
-        String(newIsLiked)
+      const response = await axios.post(
+        `${import.meta.env.VITE_API_URL}/api/activities/${id}/like`,
+        { liked: !data.isLiked }
       );
+      const likeCount = Number(response.data?.likeCount);
+      setData((prev) => ({
+        ...prev,
+        isLiked: Boolean(response.data?.liked),
+        likeCount: Number.isFinite(likeCount)
+          ? Math.max(0, likeCount)
+          : prev.likeCount,
+      }));
     } catch (err) {
       console.error("Error saving like:", err);
       setError("Your like could not be saved. Please try again.");
@@ -130,23 +147,21 @@ const Details = () => {
     }
 
     try {
-      const commentsRef = collection(db, "movies", id, "comments");
-      await addDoc(commentsRef, {
-        text: newComment,
-        author: user.name || user.email || "Anonymous",
-        createdAt: new Date().toISOString(),
-        postId: id,
-      });
+      const response = await axios.post(
+        `${import.meta.env.VITE_API_URL}/api/activities/${id}/comments`,
+        { text: newComment }
+      );
+      const saved = response.data || {};
 
       setData((prev) => ({
         ...prev,
         comments: [
           ...(prev.comments || []),
           {
-            id: v4(),
-            text: newComment,
-            author: user.name || user.email || "Anonymous",
-            createdAt: new Date().toISOString(),
+            id: saved.id || v4(),
+            text: saved.text || newComment,
+            author: saved.author || user.name || user.email || "Anonymous",
+            createdAt: saved.createdAt || new Date().toISOString(),
           },
         ],
       }));
@@ -355,8 +370,7 @@ const Details = () => {
           </div>
 
           <p className="mt-6 text-xs text-stone-600">
-            Like counts are saved for everyone; your liked status is remembered
-            on this device only.
+            Like counts and your liked status are saved to your Peerly account.
           </p>
 
           <div className="border-t border-stone-200/70 pt-8 mt-8">

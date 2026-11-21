@@ -1,5 +1,7 @@
 import puppeteer from "puppeteer";
 
+// Experimental: scrapes Internshala public HTML. Selectors and availability can
+// change without notice. Replace with a licensed jobs API before relying on it.
 const NAV_TIMEOUT = 15000;
 
 export const FetchInternships = async (req, res) => {

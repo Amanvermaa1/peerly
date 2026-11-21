@@ -1,81 +1,143 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import axios from "axios";
+import { useSelector } from "react-redux";
+import { onSnapshot, orderBy, query } from "firebase/firestore";
 import Sidebar from "./Sidebar";
 import ChatFeed from "./ChatFeed";
 import MessageInput from "./MessageInput";
+import { getGroupMessagesRef } from "../../firebase/firebase";
 
-const STORAGE_KEY = "chatMessages";
-
-const loadStoredMessages = () => {
-    try {
-        const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-            return {};
-        }
-        return Object.fromEntries(
-            Object.entries(parsed).filter(([, value]) => Array.isArray(value))
-        );
-    } catch {
-        // Corrupt or unavailable storage should never break the chat UI.
-        return {};
-    }
-};
+const API_BASE = (import.meta.env.VITE_API_URL || "http://localhost:4000").replace(
+  /\/$/,
+  ""
+);
 
 function CommunityChat() {
-    const [activeGroup, setActiveGroup] = useState("Web Development");
-    const [messages, setMessages] = useState({}); // messages per group
+  const [groups, setGroups] = useState([]);
+  const [activeGroupId, setActiveGroupId] = useState("web-development");
+  const [messages, setMessages] = useState([]);
+  const [error, setError] = useState("");
+  const [busyGroupId, setBusyGroupId] = useState("");
+  const user = useSelector((state) => state.auth.user);
+  const uid = user?.uid || user?.id;
 
-    // Local preview only: load stored messages safely.
-    useEffect(() => {
-        setMessages(loadStoredMessages());
-    }, []);
-
-    const addMessage = (newMessage) => {
-        if (!newMessage || !activeGroup) return;
-        setMessages((prev) => {
-            const updatedMessages = {
-                ...prev,
-                [activeGroup]: [
-                    ...(Array.isArray(prev[activeGroup]) ? prev[activeGroup] : []),
-                    newMessage,
-                ],
-            };
-            try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedMessages));
-            } catch {
-                // Storage may be full/disabled; keep the in-memory preview.
-            }
-            return updatedMessages;
-        });
+  const activeGroup =
+    groups.find((group) => group.id === activeGroupId) || {
+      id: activeGroupId,
+      name: "Group chat",
     };
 
-    return (
-        <div>
-            <div className="pt-[80px] flex h-screen bg-stone-50 text-secondary relative">
-                <Sidebar
-                    setActiveGroup={setActiveGroup}
-                    activeGroup={activeGroup}
-                />
+  const loadGroups = useCallback(async () => {
+    try {
+      const { data } = await axios.get(`${API_BASE}/api/groups`);
+      setGroups(Array.isArray(data) ? data : []);
+      setError("");
+    } catch (loadError) {
+      console.error("Group load failed:", loadError);
+      setError("Could not load groups.");
+    }
+  }, []);
 
-                <div className="flex flex-col flex-1 relative">
-                    <div className="px-4 py-2 text-xs text-yellow-300 bg-yellow-500/10 border-b border-yellow-500/30">
-                        Preview Mode — messages are saved only in this browser,
-                        not shared with other users yet.
-                    </div>
+  useEffect(() => {
+    if (!uid) {
+      setGroups([]);
+      setMessages([]);
+      return;
+    }
+    loadGroups();
+  }, [uid, loadGroups]);
 
-                    <ChatFeed
-                        chatHistory={messages[activeGroup] || []}
-                        activeGroup={activeGroup}
-                    />
+  useEffect(() => {
+    if (!uid || !activeGroupId) {
+      setMessages([]);
+      return undefined;
+    }
 
-                    <div className="absolute bottom-20 right-6 text-xs text-stone-700 bg-beige-50/90 px-3 py-1 rounded-full border border-stone-200 pointer-events-none">
-                        Preview Mode · local only
-                    </div>
-
-                    <MessageInput addMessage={addMessage} />
-                </div>
-            </div>
-        </div>
+    const messagesQuery = query(
+      getGroupMessagesRef(activeGroupId),
+      orderBy("createdAt")
     );
+    return onSnapshot(
+      messagesQuery,
+      { serverTimestamps: "estimate" },
+      (snapshot) => {
+        setMessages(
+          snapshot.docs.map((doc) => {
+            const data = doc.data();
+            return {
+              id: doc.id,
+              uid: data.senderUid || data.uid,
+              user: data.author || data.user || "Unknown user",
+              text: data.text,
+              profilephoto: data.profilephoto,
+              timestamp: data.createdAt?.toLocaleString?.() || "",
+            };
+          })
+        );
+        setError("");
+      },
+      (snapshotError) => {
+        console.error("Chat load failed:", snapshotError);
+        setError("Could not load messages.");
+      }
+    );
+  }, [uid, activeGroupId]);
+
+  const toggleJoin = async (group) => {
+    if (busyGroupId || !uid) return;
+    setBusyGroupId(group.id);
+    try {
+      await axios.post(
+        `${API_BASE}/api/groups/${group.id}/${group.joined ? "leave" : "join"}`
+      );
+      await loadGroups();
+    } catch (toggleError) {
+      console.error("Group membership update failed:", toggleError);
+      setError("Could not update membership.");
+    } finally {
+      setBusyGroupId("");
+    }
+  };
+
+  const sendMessage = async (text) => {
+    if (!uid || !text?.trim()) return false;
+    try {
+      await axios.post(`${API_BASE}/api/groups/${activeGroupId}/messages`, {
+        text: text.trim(),
+      });
+      return true;
+    } catch (sendError) {
+      console.error("Chat send failed:", sendError);
+      setError(sendError.response?.data?.message || "Could not send message.");
+      return false;
+    }
+  };
+
+  return (
+    <div>
+      <div className="pt-[80px] flex h-screen bg-stone-50 text-secondary relative">
+        <Sidebar
+          groups={groups}
+          activeGroupId={activeGroupId}
+          setActiveGroupId={setActiveGroupId}
+          onToggleJoin={toggleJoin}
+          busyGroupId={busyGroupId}
+        />
+
+        <div className="flex flex-col flex-1 relative">
+          {error && (
+            <div className="px-4 py-2 text-xs text-rose-700 bg-rose-50 border-b border-rose-200">
+              {error}
+            </div>
+          )}
+
+          <ChatFeed chatHistory={messages} activeGroup={activeGroup.name} />
+
+          <MessageInput addMessage={sendMessage} />
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export default CommunityChat;

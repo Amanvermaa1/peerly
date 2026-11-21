@@ -1,7 +1,6 @@
 import axios from "axios";
 import { GraphQLClient } from "graphql-request";
-import User from "../Model/User.js";
-import GitHubData from "../Model/GitHubData.js";
+import { getDocument, setDocument } from "../Services/Firestore.js";
 
 const GITHUB_API_URL = "https://api.github.com";
 const GITHUB_GRAPHQL_URL = "https://api.github.com/graphql";
@@ -57,10 +56,10 @@ const PROFILE_QUERY = `
 
 const getGitHubUserData = async (req, res) => {
   try {
-    const userId = req.user.id;
+    const uid = req.user.uid;
     const refresh = req.query.refresh === "true";
 
-    const user = await User.findById(userId);
+    const user = await getDocument(`users/${uid}`);
     if (!user) return res.status(404).json({ message: "User not found" });
 
     const username = user.platforms?.github;
@@ -68,8 +67,8 @@ const getGitHubUserData = async (req, res) => {
       return res.status(400).json({ message: "GitHub username not linked" });
     }
 
-    // ⏱️ 6-hour cache keyed by userId; refresh bypasses it.
-    const existingData = await GitHubData.findOne({ userId });
+    // 6-hour cache at platformData/{uid}/github; refresh bypasses it.
+    const existingData = await getDocument(`platformData/${uid}/github`);
     const isDataValid =
       existingData &&
       !refresh &&
@@ -165,11 +164,11 @@ const getGitHubUserData = async (req, res) => {
       heatmap,
     };
 
-    await GitHubData.findOneAndUpdate(
-      { userId },
-      { data: githubData, lastUpdated: new Date() },
-      { upsert: true, new: true }
-    );
+    await setDocument(`platformData/${uid}`, "github", {
+      userId: uid,
+      data: githubData,
+      lastUpdated: new Date(),
+    });
 
     return res.status(200).json(githubData);
   } catch (error) {

@@ -1,25 +1,52 @@
-import Sheet from "../Model/Sheet.js";
-import User from "../Model/User.js";
 import axios from "axios";
-import Question from "../Model/Question.js";
-import Notes from "../Model/Notes.js";
+import {
+  createDocument,
+  getDocument,
+  listDocuments,
+  setDocument,
+} from "../Services/Firestore.js";
 
-// ************************ Create Sheet ************************
+const SHEETS = "sheets";
+const QUESTIONS = "questions";
+
+const sanitize = (user) => {
+  const plain = { ...user };
+  delete plain.password;
+  delete plain.__v;
+  return plain;
+};
+
+const entrySheetId = (entry) =>
+  String(entry?.sheet_id?._id || entry?.sheet_id || "");
+
+const solvedIds = (entry) =>
+  (entry?.solved_questions || [])
+    .map((item) => String(item?.question_id?._id || item?.question_id || item))
+    .filter(Boolean);
+
 const handleCreateSheet = async (req, res) => {
   try {
     const { title, description } = req.body;
-    const userID=req.user.id;
-    if (!title ) {
+    const uid = req.user.uid;
+    if (!title) {
       return res.status(400).json({ error: "Title is required." });
     }
-    const user = await User.findById(userID);
+
+    const user = await getDocument(`users/${uid}`);
     if (!user) return res.status(404).json({ error: "Author not found." });
 
-    const newSheet = await Sheet.create({ title, description, author:userID });
+    const sheet = await createDocument(SHEETS, {
+      title,
+      description: description || "",
+      author: uid,
+      authorUid: uid,
+      questions: [],
+      visibility: "Public",
+    });
 
     return res.status(201).json({
       message: "Sheet created successfully.",
-      sheet: newSheet,
+      sheet,
     });
   } catch (error) {
     console.error("Create Sheet Error:", error);
@@ -27,33 +54,52 @@ const handleCreateSheet = async (req, res) => {
   }
 };
 
-// ************************ Fetch and Add Questions ************************
 const handleFetchAndAddQuestions = async (req, res) => {
   try {
+    const uid = req.user?.uid;
+    if (!uid) return res.status(401).json({ error: "Please login." });
+
     const { sheetId } = req.body;
     if (!sheetId) return res.status(400).json({ error: "Sheet ID required." });
 
-    const sheet = await Sheet.findById(sheetId);
+    const sheet = await getDocument(`${SHEETS}/${sheetId}`);
     if (!sheet) return res.status(404).json({ error: "Sheet not found." });
+
+    const isOwner = sheet.author === uid || sheet.authorUid === uid;
+    if (!isOwner) {
+      const user = await getDocument(`users/${uid}`);
+      const isFollower = (user?.sheets || []).some(
+        (entry) => entrySheetId(entry) === sheetId
+      );
+      if (!isFollower) {
+        return res
+          .status(403)
+          .json({ error: "Not authorized to import questions into this sheet." });
+      }
+    }
 
     const { data } = await axios.get(
       "https://node.codolio.com/api/question-tracker/v1/sheet/public/get-sheet-by-slug/striver-sde-sheet",
       { timeout: 15000 }
     );
     const questionsData = data?.data?.questions;
-
     if (!Array.isArray(questionsData)) {
       return res.status(400).json({ error: "Invalid API response." });
     }
 
+    const knownIds = new Set(
+      (sheet.questions || []).map((id) => String(id?._id || id))
+    );
     const questionIds = [];
 
     for (const item of questionsData) {
       const q = item.questionId;
+      let existing = (
+        await listDocuments(QUESTIONS, { where: [["title", "==", q.name]], max: 1 })
+      )[0];
 
-      let existing = await Question.findOne({ title: q.name });
       if (!existing) {
-        existing = await Question.create({
+        existing = await createDocument(QUESTIONS, {
           title: q.name,
           platform: q.platform,
           url: q.problemUrl,
@@ -63,7 +109,8 @@ const handleFetchAndAddQuestions = async (req, res) => {
         });
       }
 
-      if (!sheet.questions.includes(existing._id)) {
+      if (!knownIds.has(existing._id)) {
+        knownIds.add(existing._id);
         questionIds.push(existing._id);
       }
     }
@@ -72,52 +119,50 @@ const handleFetchAndAddQuestions = async (req, res) => {
       return res.status(200).json({ message: "No new questions to add." });
     }
 
-    sheet.questions.push(...questionIds);
-    await sheet.save();
+    const updated = await setDocument(SHEETS, sheetId, {
+      questions: [...knownIds],
+    });
 
-    return res.status(200).json({ message: "Questions added.", sheet });
+    return res.status(200).json({ message: "Questions added.", sheet: updated });
   } catch (error) {
     console.error("Fetch/Add Questions Error:", error);
     return res.status(500).json({ error: "Server error." });
   }
 };
 
-// ************************ Follow / Unfollow Sheet ************************
 const handleFollowSheet = async (req, res) => {
   try {
     const { sheetId } = req.body;
-    const userId = req.user.id;
-
-    if (!sheetId || !userId) {
+    const uid = req.user.uid;
+    if (!sheetId || !uid) {
       return res.status(400).json({ error: "User ID and Sheet ID required." });
     }
 
     const [user, sheet] = await Promise.all([
-      User.findById(userId),
-      Sheet.findById(sheetId),
+      getDocument(`users/${uid}`),
+      getDocument(`${SHEETS}/${sheetId}`),
     ]);
-
     if (!user || !sheet) {
       return res.status(404).json({ error: "User or Sheet not found." });
     }
 
-    const index = user.sheets.findIndex(s => s.sheet_id.toString() === sheetId);
+    const sheets = Array.isArray(user.sheets) ? [...user.sheets] : [];
+    const index = sheets.findIndex((entry) => entrySheetId(entry) === sheetId);
 
     if (index !== -1) {
-      user.sheets.splice(index, 1);
-      await user.save();
-      const { password, ...safeUser } = user._doc;
-      return res.status(200).json({ message: "Unfollowed the sheet.", user: safeUser });
+      sheets.splice(index, 1);
+      const updated = await setDocument("users", uid, { sheets });
+      return res.status(200).json({
+        message: "Unfollowed the sheet.",
+        user: sanitize(updated),
+      });
     }
 
-    user.sheets.push({ sheet_id: sheetId, solved_questions: [] });
-    await user.save();
-
-    const { password, ...rest } = user._doc;
-
+    sheets.push({ sheet_id: sheetId, solved_questions: [] });
+    const updated = await setDocument("users", uid, { sheets });
     return res.status(200).json({
       message: "Followed the sheet.",
-      user: rest,
+      user: sanitize(updated),
     });
   } catch (error) {
     console.error("Follow Sheet Error:", error);
@@ -125,44 +170,57 @@ const handleFollowSheet = async (req, res) => {
   }
 };
 
-// ************************ Get All Sheets ************************
 const handleGetAllSheets = async (req, res) => {
   try {
-    const sheets = await Sheet.find({
-      $or: [{ visibility: "Public" }, { author: req.user.id }],
-    });
-    return res.status(200).json({ success: true, data: sheets });
+    const sheets = await listDocuments(SHEETS);
+    const visible = sheets.filter(
+      (sheet) =>
+        sheet.visibility === "Public" ||
+        sheet.author === req.user.uid ||
+        sheet.authorUid === req.user.uid
+    );
+    return res.status(200).json({ success: true, data: visible });
   } catch (error) {
     console.error("Get All Sheets Error:", error);
     return res.status(500).json({ success: false, error: "Server error." });
   }
 };
 
-// ************************ Get Sheet by ID ************************
 const handleGetSheetById = async (req, res) => {
   try {
     const { sheetId } = req.body;
-    const userId = req.user.id;
+    const uid = req.user.uid;
 
-    const sheet = await Sheet.findById(sheetId).populate("questions");
+    const [sheet, user, notes] = await Promise.all([
+      getDocument(`${SHEETS}/${sheetId}`),
+      getDocument(`users/${uid}`),
+      listDocuments("notes", { where: [["ownerUid", "==", uid]] }),
+    ]);
     if (!sheet) return res.status(404).json({ error: "Sheet not found." });
-
-    const user = await User.findById(userId);
     if (!user) return res.status(404).json({ error: "User not found." });
 
-    const notes = await Notes.find({ user: userId }).lean();
-    const followed = user.sheets.find(s => s.sheet_id?.toString() === sheetId);
-    const solvedSet = new Set(followed?.solved_questions.map(q => q.question_id.toString()) || []);
+    const followed = (user.sheets || []).find(
+      (entry) => entrySheetId(entry) === sheetId
+    );
+    const solved = new Set(solvedIds(followed));
+    const noteByQuestion = new Map(
+      notes
+        .map((note) => [String(note.question_id || note.questionId), note._id])
+        .filter(([id]) => id)
+    );
+
+    const ids = (sheet.questions || []).map((id) => String(id?._id || id));
+    const questions = await Promise.all(
+      ids.map((id) => getDocument(`${QUESTIONS}/${id}`))
+    );
 
     const grouped = {};
     let totalSolved = 0;
 
-    sheet.questions.forEach((q) => {
-      const topic = q.topic;
+    questions.filter(Boolean).forEach((q) => {
+      const topic = q.topic || "General";
       grouped[topic] = grouped[topic] || [];
-
-      const note = notes.find(n => n.question_id?.toString() === q._id.toString());
-      const isSolved = solvedSet.has(q._id.toString());
+      const isSolved = solved.has(q._id);
 
       grouped[topic].push({
         questionId: q._id,
@@ -172,19 +230,22 @@ const handleGetSheetById = async (req, res) => {
         difficulty: q.difficulty,
         topicTags: q.topicTags,
         status: isSolved ? "Completed" : "Not Attempted",
-        noteId: note?._id || null,
+        noteId: noteByQuestion.get(q._id) || null,
       });
 
       if (isSolved) totalSolved++;
     });
 
-    const formatted = Object.entries(grouped).map(([topic, questions]) => ({ topic, questions }));
+    const formatted = Object.entries(grouped).map(([topic, items]) => ({
+      topic,
+      questions: items,
+    }));
 
     return res.status(200).json({
       success: true,
       title: sheet.title,
       description: sheet.description,
-      totalquestion: sheet.questions.length,
+      totalquestion: questions.filter(Boolean).length,
       totalsolved: totalSolved,
       isFollowing: Boolean(followed),
       data: formatted,
@@ -195,21 +256,26 @@ const handleGetSheetById = async (req, res) => {
   }
 };
 
-// ************************ Get Followed Sheets ************************
 const handleGetFollowedSheets = async (req, res) => {
   try {
-    const userId = req.user.id;
-    const user = await User.findById(userId).populate("sheets.sheet_id");
-
+    const user = await getDocument(`users/${req.user.uid}`);
     if (!user) return res.status(404).json({ error: "User not found." });
 
-    const followedSheets = user.sheets.map(({ sheet_id, solved_questions }) => ({
-      id: sheet_id._id,
-      title: sheet_id.title,
-      description: sheet_id.description,
-      totalQuestions: sheet_id.questions.length,
-      solvedQuestions: solved_questions.length,
-    }));
+    const entries = (user.sheets || []).filter((entry) => entrySheetId(entry));
+    const sheets = await Promise.all(
+      entries.map((entry) => getDocument(`${SHEETS}/${entrySheetId(entry)}`))
+    );
+
+    const followedSheets = entries
+      .map((entry, index) => ({ entry, sheet: sheets[index] }))
+      .filter(({ sheet }) => sheet)
+      .map(({ entry, sheet }) => ({
+        id: sheet._id,
+        title: sheet.title,
+        description: sheet.description,
+        totalQuestions: (sheet.questions || []).length,
+        solvedQuestions: solvedIds(entry).length,
+      }));
 
     return res.status(200).json({ success: true, data: followedSheets });
   } catch (error) {

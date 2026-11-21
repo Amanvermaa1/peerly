@@ -1,85 +1,84 @@
-// Ensure this model is imported
+import {
+  getDocument,
+  listDocuments,
+  setDocument,
+} from "../Services/Firestore.js";
 
-import Notes from "../Model/Notes.js";
-import User from "../Model/User.js";
+const entrySheetId = (entry) =>
+  String(entry?.sheet_id?._id || entry?.sheet_id || "");
 
-// Controller to mark a question as solved
+const questionIdOf = (item) =>
+  String(item?.question_id?._id || item?.question_id || item);
+
+const sanitize = (user) => {
+  const plain = { ...user };
+  delete plain.password;
+  delete plain.__v;
+  return plain;
+};
+
 const handleMarkQuestionAsSolved = async (req, res) => {
-    try {
-      const { sheetId, questionId } = req.body;
-      const userId = req.user.id;
-  
-      if (!userId || !sheetId || !questionId) {
-        return res.status(400).json({
-          error: "User ID, Sheet ID, and Question ID are required",
-        });
-      }
-  
-      const user = await User.findById(userId);
-      if (!user) return res.status(404).json({ error: "User not found" });
-  
-      // Find the sheet in user's followed sheets
-      const sheetIndex = user.sheets.findIndex(
-        (s) => s.sheet_id.toString() === sheetId
-      );
-  
-      if (sheetIndex === -1) {
-        return res.status(400).json({
-          error: "You need to follow this sheet first",
-        });
-      }
-  
-      let solvedQuestions = user.sheets[sheetIndex].solved_questions;
-  
-      // Check if the question is already marked as solved
-      const existingIndex = solvedQuestions.findIndex(
-        (q) => q.question_id.toString() === questionId
-      );
-  
-      let message = "";
-      let solved = false;
+  try {
+    const { sheetId, questionId } = req.body;
+    const uid = req.user.uid;
 
-      if (existingIndex !== -1) {
-        // If already solved, remove it (mark as unsolved)
-        user.sheets[sheetIndex].solved_questions.splice(existingIndex, 1);
-        message = "Question marked as unsolved successfully";
-      } else {
-        // Otherwise, mark it as solved
-        user.sheets[sheetIndex].solved_questions.push({
-          question_id: questionId,
-        });
-        message = "Question marked as solved successfully";
-        solved = true;
-      }
-
-      await user.save();
-
-      const { password: _, ...userWithoutPassword } = user._doc;
-      return res.status(200).json({
-        message,
-        solved,
-        user: userWithoutPassword,
+    if (!sheetId || !questionId) {
+      return res.status(400).json({
+        error: "User ID, Sheet ID, and Question ID are required",
       });
-    } catch (error) {
-      console.error("Error marking question status:", error);
-      return res
-        .status(500)
-        .json({ error: "Server error. Please try again later." });
     }
-  };
-  
 
-// Controller to fetch solved questions by user
+    const user = await getDocument(`users/${uid}`);
+    if (!user) return res.status(404).json({ error: "User not found" });
+
+    const sheets = Array.isArray(user.sheets) ? [...user.sheets] : [];
+    const sheetIndex = sheets.findIndex(
+      (entry) => entrySheetId(entry) === sheetId
+    );
+    if (sheetIndex === -1) {
+      return res.status(400).json({
+        error: "You need to follow this sheet first",
+      });
+    }
+
+    const solved = Array.isArray(sheets[sheetIndex].solved_questions)
+      ? [...sheets[sheetIndex].solved_questions]
+      : [];
+    const existingIndex = solved.findIndex(
+      (item) => questionIdOf(item) === questionId
+    );
+
+    let message;
+    let isSolved;
+    if (existingIndex !== -1) {
+      solved.splice(existingIndex, 1);
+      message = "Question marked as unsolved successfully";
+      isSolved = false;
+    } else {
+      solved.push({ question_id: questionId });
+      message = "Question marked as solved successfully";
+      isSolved = true;
+    }
+
+    sheets[sheetIndex] = { ...sheets[sheetIndex], solved_questions: solved };
+    const updated = await setDocument("users", uid, { sheets });
+
+    return res.status(200).json({
+      message,
+      solved: isSolved,
+      user: sanitize(updated),
+    });
+  } catch (error) {
+    console.error("Error marking question status:", error);
+    return res
+      .status(500)
+      .json({ error: "Server error. Please try again later." });
+  }
+};
+
 const handleGetSolvedQuestionsByUser = async (req, res) => {
   try {
-    const userId = req.user.id; // Get user ID from request
-
-    // Fetch user and populate solved questions
-    const user = await User.findById(userId).populate({
-      path: "sheets.solved_questions.question_id",
-      model: "Question",
-    });
-
+    const user = await getDocument(`users/${req.user.uid}`);
     if (!user) {
       return res.status(404).json({
         success: false,
@@ -87,31 +86,31 @@ const handleGetSolvedQuestionsByUser = async (req, res) => {
       });
     }
 
-    const notes = await Notes.find({ user: userId }).select("question_id").lean();
+    const notes = await listDocuments("notes", {
+      where: [["ownerUid", "==", req.user.uid]],
+    });
     const noteByQuestion = new Map(
       notes
-        .filter((note) => note.question_id)
-        .map((note) => [note.question_id.toString(), note._id])
+        .map((note) => [String(note.question_id || note.questionId), note._id])
+        .filter(([id]) => id)
     );
 
     const solvedQuestions = [];
+    for (const progress of user.sheets || []) {
+      for (const item of progress.solved_questions || []) {
+        const question = await getDocument(`questions/${questionIdOf(item)}`);
+        if (!question) continue;
 
-    for (const sheetProgress of user.sheets) {
-      for (const solved of sheetProgress.solved_questions) {
-        const question = solved.question_id; // Already populated
-
-        if (question) {
-          solvedQuestions.push({
-            questionId: question._id,
-            title: question.title,
-            platform: question.platform,
-            url: question.url,
-            difficulty: question.difficulty,
-            topicTags: question.topicTags,
-            sheetId: sheetProgress.sheet_id,
-            note: noteByQuestion.get(question._id.toString()) || null,
-          });
-        }
+        solvedQuestions.push({
+          questionId: question._id,
+          title: question.title,
+          platform: question.platform,
+          url: question.url,
+          difficulty: question.difficulty,
+          topicTags: question.topicTags,
+          sheetId: entrySheetId(progress),
+          note: noteByQuestion.get(question._id) || null,
+        });
       }
     }
 

@@ -149,3 +149,453 @@ P2 — quality
 7. Bottom line
 Peerly is a feature-rich but unfinished prototype: ~35 API endpoints, 9 data models, 25+ route pages/components, three runtimes, and multiple AI/external integrations are coded. Roughly two-thirds of the advertised surface exists in some form; however, a boot-time crash, missing environment keys, a broken roadmap flow, an entirely unreachable question-tracker/notes subsystem, mock community data, and several exposed credentials mean it is not currently runnable as a coherent product.
 If you want, I can next produce a written version of this report as a file (e.g., under C:\Users\amanv\.opencode\plan if you explicitly ask), or — after you switch out of Plan mode — implement the P0 fixes first so the app actually loads.
+
+
+---
+
+Skip to main content
+Firebase logo
+Search for products
+Project Overview
+Settings
+Product categories
+Databases & Storage
+Security
+AI services
+Hosting & Serverless
+DevOps & Engagement
+Analytics
+Billing plan:Spark
+No-cost ($0/month)
+peerly
+Project settings
+General
+Cloud Messaging
+Integrations
+Service accounts
+Data privacy
+Users and permissions
+Alerts
+Your project
+Project name
+peerly
+Project ID 
+peerly-aman
+Project number 
+979329054511
+Environment
+This setting customizes your project for different stages of the app lifecycle
+Environment type
+Unspecified
+Your apps
+There are no apps in your project
+Select a platform to get started
+The app nickname will be used throughout the Firebase console to represent this app. Nicknames aren't visible to users.
+Supercharge your development! Try Cloud Shell to access the built-in Firebase CLI and run Firebase emulators directly in a virtual machine.
+Click upgrade to learn how to claim a $300 free credit!
+Go to docs
+Add Firebase to your web app
+You can also register a web app with an AI coding agent
+1
+Register app
+App nickname
+
+peerly
+
+Also set up Firebase Hosting for this app.
+Learn more
+Hosting can also be set up later. There is no cost to get started anytime.
+peerly-aman
+(No deploys yet)
+2
+Add Firebase SDK
+
+
+
+
+3
+Install Firebase CLI
+
+
+4
+Deploy to Firebase Hosting
+
+
+Skip to main content
+Firebase logo
+Search for products
+Project Overview
+Settings
+Product categories
+Databases & Storage
+Security
+AI services
+Hosting & Serverless
+DevOps & Engagement
+Analytics
+Billing plan:Spark
+No-cost ($0/month)
+peerly
+Project settings
+General
+Cloud Messaging
+Integrations
+Service accounts
+Data privacy
+Users and permissions
+Alerts
+Your project
+Project name
+peerly
+Project ID 
+peerly-aman
+Project number 
+979329054511
+Environment
+This setting customizes your project for different stages of the app lifecycle
+Environment type
+Unspecified
+Your apps
+Web apps
+peerly
+Web App
+App nickname
+peerly
+App ID 
+1:979329054511:web:250d1dc5ef3f9ae2e893da
+Linked Firebase Hosting site
+peerly-aman
+
+note:
+This app isn't linked to a Google Analytics stream. To enable Analytics reporting, create a stream for this app.
+SDK setup and configuration
+
+npm
+
+CDN
+
+Config
+If you're already using npm and a module bundler such as webpack or Rollup, you can run the following command to install the latest SDK (Learn more):
+
+npm install firebase
+Then, initialize Firebase and begin using the SDKs for the products you'd like to use.
+
+// Import the functions you need from the SDKs you need
+import { initializeApp } from "firebase/app";
+import { getAnalytics } from "firebase/analytics";
+// TODO: Add SDKs for Firebase products that you want to use
+// https://firebase.google.com/docs/web/setup#available-libraries
+
+// Your web app's Firebase configuration
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "[redacted API key]",
+  authDomain: "peerly-aman.firebaseapp.com",
+  projectId: "peerly-aman",
+  storageBucket: "peerly-aman.firebasestorage.app",
+  messagingSenderId: "979329054511",
+  appId: "1:979329054511:web:250d1dc5ef3f9ae2e893da",
+  measurementId: "G-PSXVGYBEXM"
+};
+
+// Initialize Firebase
+const app = initializeApp(firebaseConfig);
+const analytics = getAnalytics(app);
+Note: This option uses the modular JavaScript SDK, which provides reduced SDK size.
+
+Learn more about Firebase for web: Get Started, Web SDK API Reference, Samples
+
+The app nickname will be used throughout the Firebase console to represent this app. Nicknames aren't visible to users.
+Supercharge your development! Try Cloud Shell to access the built-in Firebase CLI and run Firebase emulators directly in a virtual machine.
+Click upgrade to learn how to claim a $300 free credit!
+Go to docs
+Add Firebase to your web app
+You can also register a web app with an AI coding agent
+Completed
+Register app
+2
+Add Firebase SDK
+
+Use npm
+
+Use a <script> tag
+If you're already using npm and a module bundler such as webpack or Rollup, you can run the following command to install the latest SDK (Learn more):
+
+npm install firebase
+Then, initialize Firebase and begin using the SDKs for the products you'd like to use.
+
+// Import the functions you need from the SDKs you need
+import { initializeApp } from "firebase/app";
+import { getAnalytics } from "firebase/analytics";
+// TODO: Add SDKs for Firebase products that you want to use
+// https://firebase.google.com/docs/web/setup#available-libraries
+
+// Your web app's Firebase configuration
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "[redacted API key]",
+  authDomain: "peerly-aman.firebaseapp.com",
+  projectId: "peerly-aman",
+  storageBucket: "peerly-aman.firebasestorage.app",
+  messagingSenderId: "979329054511",
+  appId: "1:979329054511:web:250d1dc5ef3f9ae2e893da",
+  measurementId: "G-PSXVGYBEXM"
+};
+
+// Initialize Firebase
+const app = initializeApp(firebaseConfig);
+const analytics = getAnalytics(app);
+Note: This option uses the modular JavaScript SDK, which provides reduced SDK size.
+
+Learn more about Firebase for web: Get Started, Web SDK API Reference, Samples
+
+3
+Install Firebase CLI
+
+
+4
+Deploy to Firebase Hosting
+
+
+
+
+
+
+note: This app isn't linked to a Google Analytics stream. To enable Analytics reporting, create a stream for this app.
+
+npm install -g firebase-tools
+
+Skip to main content
+Firebase logo
+Search for products
+Project Overview
+Settings
+Product categories
+Databases & Storage
+Security
+AI services
+Hosting & Serverless
+DevOps & Engagement
+Analytics
+Billing plan:Spark
+No-cost ($0/month)
+peerly
+Project settings
+General
+Cloud Messaging
+Integrations
+Service accounts
+Data privacy
+Users and permissions
+Alerts
+Your project
+Project name
+peerly
+Project ID 
+peerly-aman
+Project number 
+979329054511
+Environment
+This setting customizes your project for different stages of the app lifecycle
+Environment type
+Unspecified
+Your apps
+Web apps
+peerly
+Web App
+App nickname
+peerly
+App ID 
+1:979329054511:web:250d1dc5ef3f9ae2e893da
+Linked Firebase Hosting site
+peerly-aman
+
+note:
+This app isn't linked to a Google Analytics stream. To enable Analytics reporting, create a stream for this app.
+SDK setup and configuration
+
+npm
+
+CDN
+
+Config
+If you're already using npm and a module bundler such as webpack or Rollup, you can run the following command to install the latest SDK (Learn more):
+
+npm install firebase
+Then, initialize Firebase and begin using the SDKs for the products you'd like to use.
+
+// Import the functions you need from the SDKs you need
+import { initializeApp } from "firebase/app";
+import { getAnalytics } from "firebase/analytics";
+// TODO: Add SDKs for Firebase products that you want to use
+// https://firebase.google.com/docs/web/setup#available-libraries
+
+// Your web app's Firebase configuration
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "[redacted API key]",
+  authDomain: "peerly-aman.firebaseapp.com",
+  projectId: "peerly-aman",
+  storageBucket: "peerly-aman.firebasestorage.app",
+  messagingSenderId: "979329054511",
+  appId: "1:979329054511:web:250d1dc5ef3f9ae2e893da",
+  measurementId: "G-PSXVGYBEXM"
+};
+
+// Initialize Firebase
+const app = initializeApp(firebaseConfig);
+const analytics = getAnalytics(app);
+Note: This option uses the modular JavaScript SDK, which provides reduced SDK size.
+
+Learn more about Firebase for web: Get Started, Web SDK API Reference, Samples
+
+The app nickname will be used throughout the Firebase console to represent this app. Nicknames aren't visible to users.
+Supercharge your development! Try Cloud Shell to access the built-in Firebase CLI and run Firebase emulators directly in a virtual machine.
+Click upgrade to learn how to claim a $300 free credit!
+Go to docs
+Add Firebase to your web app
+You can also register a web app with an AI coding agent
+Completed
+Register app
+Editable
+Add Firebase SDK
+
+
+
+
+3
+Install Firebase CLI
+To host your site with Firebase Hosting, you need the Firebase CLI (a command line tool).
+
+Run the following npm command to install the CLI or update to the latest CLI version.
+
+npm install -g firebase-tools
+Doesn't work? Take a look at the Firebase CLI reference or change your npm permissions
+4
+Deploy to Firebase Hosting
+
+
+
+
+
+Skip to main content
+Firebase logo
+Search for products
+Project Overview
+Settings
+Product categories
+Databases & Storage
+Security
+AI services
+Hosting & Serverless
+DevOps & Engagement
+Analytics
+Billing plan:Spark
+No-cost ($0/month)
+peerly
+Project settings
+General
+Cloud Messaging
+Integrations
+Service accounts
+Data privacy
+Users and permissions
+Alerts
+Your project
+Project name
+peerly
+Project ID 
+peerly-aman
+Project number 
+979329054511
+Environment
+This setting customizes your project for different stages of the app lifecycle
+Environment type
+Unspecified
+Your apps
+Web apps
+peerly
+Web App
+App nickname
+peerly
+App ID 
+1:979329054511:web:250d1dc5ef3f9ae2e893da
+Linked Firebase Hosting site
+peerly-aman
+
+note:
+This app isn't linked to a Google Analytics stream. To enable Analytics reporting, create a stream for this app.
+SDK setup and configuration
+
+npm
+
+CDN
+
+Config
+If you're already using npm and a module bundler such as webpack or Rollup, you can run the following command to install the latest SDK (Learn more):
+
+npm install firebase
+Then, initialize Firebase and begin using the SDKs for the products you'd like to use.
+
+// Import the functions you need from the SDKs you need
+import { initializeApp } from "firebase/app";
+import { getAnalytics } from "firebase/analytics";
+// TODO: Add SDKs for Firebase products that you want to use
+// https://firebase.google.com/docs/web/setup#available-libraries
+
+// Your web app's Firebase configuration
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "[redacted API key]",
+  authDomain: "peerly-aman.firebaseapp.com",
+  projectId: "peerly-aman",
+  storageBucket: "peerly-aman.firebasestorage.app",
+  messagingSenderId: "979329054511",
+  appId: "1:979329054511:web:250d1dc5ef3f9ae2e893da",
+  measurementId: "G-PSXVGYBEXM"
+};
+
+// Initialize Firebase
+const app = initializeApp(firebaseConfig);
+const analytics = getAnalytics(app);
+Note: This option uses the modular JavaScript SDK, which provides reduced SDK size.
+
+Learn more about Firebase for web: Get Started, Web SDK API Reference, Samples
+
+The app nickname will be used throughout the Firebase console to represent this app. Nicknames aren't visible to users.
+Supercharge your development! Try Cloud Shell to access the built-in Firebase CLI and run Firebase emulators directly in a virtual machine.
+Click upgrade to learn how to claim a $300 free credit!
+Go to docs
+Add Firebase to your web app
+You can also register a web app with an AI coding agent
+Completed
+Register app
+Editable
+Add Firebase SDK
+
+
+
+
+Editable
+Install Firebase CLI
+
+
+4
+Deploy to Firebase Hosting
+You can deploy now or later. To deploy now, open a terminal window, then navigate to or create a root directory for your web app.
+
+Sign in to Google
+firebase login
+Initiate your project
+Run this command from your app's root directory:
+
+firebase init
+When you're ready, deploy your web app
+Put your static files (e.g., HTML, CSS, JS) in your app's deploy directory (the default is "public"). Then, run this command from your app's root directory:
+
+firebase deploy
+After deploying, view your app at peerly-aman.web.app
+
+Need help? Check out the Hosting docs
+
+

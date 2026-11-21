@@ -293,6 +293,10 @@ function ATSResume() {
                 <h2 className="text-2xl font-bold text-stone-700 mb-6">
                   Recommended Jobs
                 </h2>
+                <p className="mb-4 text-xs text-stone-500">
+                  Experimental: listings are scraped from Internshala and may be
+                  incomplete.
+                </p>
                 <div className="space-y-4">
                   {jobs.map((job, i) => (
                     <div

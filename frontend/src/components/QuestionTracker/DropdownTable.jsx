@@ -82,7 +82,7 @@ export default function DropdownTable({ topics, sheetId }) {
 
             if (response.data.success) {
                 setExistingNote(response.data.note);
-                setNoteName(response.data.note.name || question.title);
+                setNoteName(response.data.note.noteName || question.title);
                 setNoteContent(response.data.note.content || "");
             } else {
                 setExistingNote(null);

@@ -1,7 +1,7 @@
 import axios from "axios";
 import nodemailer from "nodemailer";
 import cron from "node-cron";
-import User from "../Model/User.js";
+import { listDocuments } from "../Services/Firestore.js";
 
 const CONTEST_CALENDAR_URL =
   "https://node.codolio.com/api/contest-calendar/v1/all/get-upcoming-contests";
@@ -65,7 +65,7 @@ const checkAndSendEmails = async () => {
   if (!mailer) return;
 
   try {
-    const users = await User.find({}, "email");
+    const users = (await listDocuments("users")).filter((user) => user.email);
     if (!users || users.length === 0) {
       console.log("No users found to send emails.");
       return;

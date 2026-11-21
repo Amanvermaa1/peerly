@@ -1,6 +1,5 @@
 import axios from "axios";
-import User from "../Model/User.js";
-import LeetCodeData from "../Model/LeetCodeData.js";
+import { getDocument, setDocument } from "../Services/Firestore.js";
 
 const LEETCODE_URL = "https://leetcode.com/graphql";
 const REQUEST_TIMEOUT = 10000;
@@ -99,10 +98,10 @@ const fetchLeetCodeAwards = async (username) => {
 
 const getAllLeetCodeData = async (req, res) => {
   try {
-    const userId = req.user.id;
-    if (!userId) return res.status(400).json({ message: "User ID is required" });
+    const uid = req.user.uid;
+    if (!uid) return res.status(400).json({ message: "User ID is required" });
 
-    const user = await User.findById(userId);
+    const user = await getDocument(`users/${uid}`);
     const username = user?.platforms?.leetcode;
     if (typeof username !== "string" || !username.trim()) {
       return res.status(400).json({ message: "LeetCode username not linked" });
@@ -110,7 +109,7 @@ const getAllLeetCodeData = async (req, res) => {
     const handle = username.trim();
     const refresh = req.query.refresh === "true";
 
-    const cached = await LeetCodeData.findOne({ userId });
+    const cached = await getDocument(`platformData/${uid}/leetcode`);
     const isCacheValid =
       cached &&
       !refresh &&
@@ -135,19 +134,18 @@ const getAllLeetCodeData = async (req, res) => {
         fetchLeetCodeAwards(handle),
       ]);
 
-    // userId is unique in the LeetCodeData model; always upsert by userId.
-    const profile = await LeetCodeData.findOneAndUpdate(
-      { userId },
+    const profile = await setDocument(
+      `platformData/${uid}`,
+      "leetcode",
       {
-        userId,
+        userId: uid,
         username: handle,
         stats,
         submissionCalendar,
         topicAnalysisStats: { topicWiseDistribution },
         awards,
         lastUpdated: new Date(),
-      },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+      }
     );
 
     return res.status(200).json({

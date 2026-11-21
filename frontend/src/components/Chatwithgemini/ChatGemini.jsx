@@ -66,6 +66,8 @@ function ChatGemini() {
         "What weaknesses do you see in my coding profile?",
         "Is my GitHub strong enough for product companies?",
         "How can I improve my resume based on my projects?",
+        "What deadlines are coming up?",
+        "What should I improve in my projects?",
     ];
 
     return (

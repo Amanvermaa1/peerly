@@ -6,17 +6,12 @@ const MessageInput = ({ addMessage }) => {
     const [message, setMessage] = useState("");
     const user = useSelector((state) => state.auth.user);
 
-    const handleSend = () => {
+    const handleSend = async () => {
         const text = message.trim();
         if (!text || !user || typeof addMessage !== "function") return;
 
-        addMessage({
-            user: user.name || user.email || "Anonymous",
-            text,
-            timestamp: new Date().toLocaleString(),
-            profilephoto: user.profilePic?.url || user.photoURL || "",
-        });
-        setMessage("");
+        const sent = await addMessage(text);
+        if (sent !== false) setMessage("");
     };
 
     const handleKeyDown = (event) => {

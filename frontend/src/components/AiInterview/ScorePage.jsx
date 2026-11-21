@@ -125,7 +125,7 @@ const ScorePage = () => {
           </div>
 
           {/* Score Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-10">
             {/* Confidence */}
             <motion.div
               className="bg-beige-50 border border-stone-200 rounded-2xl p-6"
@@ -226,6 +226,58 @@ const ScorePage = () => {
                   "Strong eye contact",
                   "Decent, but be consistent",
                   "Improve engagement with eye contact"
+                )}
+              </p>
+            </motion.div>
+
+            {/* Posture */}
+            <motion.div
+              className="bg-beige-50 border border-stone-200 rounded-2xl p-6"
+              initial={{ y: 20, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+            >
+              <h2 className="text-lg font-semibold mb-4 text-amber-700">
+                Posture
+              </h2>
+
+              <div className="h-48">
+                <ResponsiveContainer>
+                  <RadialBarChart
+                    innerRadius="40%"
+                    outerRadius="90%"
+                    data={createChartData(
+                      InterviewData?.posture,
+                      "#a16207",
+                      "Posture"
+                    )}
+                    startAngle={180}
+                    endAngle={0}
+                  >
+                    <PolarAngleAxis
+                      type="number"
+                      domain={[0, 100]}
+                      tick={false}
+                    />
+                    <RadialBar background dataKey="value" cornerRadius={10} />
+                    <text
+                      x="50%"
+                      y="50%"
+                      textAnchor="middle"
+                      dominantBaseline="middle"
+                      className="fill-stone-200 text-3xl font-bold"
+                    >
+                      {safeScore(InterviewData?.posture)}%
+                    </text>
+                  </RadialBarChart>
+                </ResponsiveContainer>
+              </div>
+
+              <p className="text-center text-stone-700 italic">
+                {getPerformanceText(
+                  InterviewData?.posture,
+                  "Great posture throughout",
+                  "Sit straighter for better focus",
+                  "Slouching detected. Straighten your back"
                 )}
               </p>
             </motion.div>

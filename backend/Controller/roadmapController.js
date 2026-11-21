@@ -1,56 +1,25 @@
-import User from "../Model/User.js";
+import { getDocument, setDocument } from "../Services/Firestore.js";
 import { generateJson, getGeminiModel } from "../utils/gemini.js";
-
-const isNonEmptyString = (value) =>
-  typeof value === "string" && value.trim().length > 0;
-
-const asText = (value) => {
-  if (typeof value === "string") return value.trim();
-  return value === undefined || value === null ? "" : String(value);
-};
-
-const asArray = (value) => {
-  if (Array.isArray(value)) return value.filter((item) => item !== undefined && item !== null);
-  return value === undefined || value === null ? [] : [value];
-};
-
-const clampPercentage = (value) => Math.min(100, Math.max(0, value));
-
-const findRoadmap = (user, id) => {
-  if (!user || !Array.isArray(user.roadmaps)) return null;
-  if (typeof user.roadmaps.id === "function") {
-    const byId = user.roadmaps.id(id);
-    if (byId) return byId;
-  }
-  return user.roadmaps.find(
-    (item) => item._id && item._id.toString() === String(id)
-  );
-};
-
-const sanitizeStage = (stage) => ({
-  stage: asText(stage?.stage),
-  description: asText(stage?.description),
-  duration: asText(stage?.duration),
-  topics_to_learn: asArray(stage?.topics_to_learn),
-  action_steps: asArray(stage?.action_steps),
-  motivation_reminder: asText(stage?.motivation_reminder),
-  resources: asArray(stage?.resources),
-  difficulty_level: asText(stage?.difficulty_level),
-  expected_outcome: asText(stage?.expected_outcome),
-});
+import {
+  addRoadmap,
+  buildRoadmap,
+  findRoadmap,
+  removeRoadmap,
+  withCompletionPercentage,
+} from "../utils/Roadmap.js";
+import {
+  progressUpdateError,
+  roadmapRequestError,
+} from "../utils/Validation.js";
 
 export const generateRoadmap = async (req, res) => {
   try {
     const { goal, skillLevel, availableTimePerWeek, learningStyle } =
       req.body || {};
 
-    if (
-      !isNonEmptyString(goal) ||
-      !isNonEmptyString(skillLevel) ||
-      !isNonEmptyString(availableTimePerWeek) ||
-      !isNonEmptyString(learningStyle)
-    ) {
-      return res.status(400).json({ message: "Missing required fields." });
+    const requestError = roadmapRequestError(req.body || {});
+    if (requestError) {
+      return res.status(400).json({ message: requestError });
     }
 
     const prompt = `
@@ -94,32 +63,27 @@ Only return the JSON output.
       return res.status(502).json({ message: "AI service unavailable" });
     }
 
-    const stages = rawRoadmap
-      .filter((stage) => stage && typeof stage === "object")
-      .map(sanitizeStage);
+    const stages = rawRoadmap.filter(
+      (stage) => stage && typeof stage === "object"
+    );
     if (stages.length === 0) {
       return res.status(502).json({ message: "AI service unavailable" });
     }
 
-    const user = await User.findById(req.user.id);
+    const uid = req.user.uid;
+    const user = await getDocument(`users/${uid}`);
     if (!user) return res.status(404).json({ message: "User not found" });
 
-    if (!Array.isArray(user.roadmaps)) user.roadmaps = [];
-    user.roadmaps.push({
-      goal: goal.trim(),
-      skillLevel: skillLevel.trim(),
-      availableTimePerWeek: availableTimePerWeek.trim(),
-      learningStyle: learningStyle.trim(),
-      roadmap: stages,
-      completionPercentage: 0,
-    });
-    await user.save();
-
-    const savedRoadmap = user.roadmaps[user.roadmaps.length - 1];
+    const savedRoadmap = buildRoadmap(req.body || {}, stages);
+    const roadmaps = addRoadmap(
+      Array.isArray(user.roadmaps) ? user.roadmaps : [],
+      savedRoadmap
+    );
+    await setDocument("users", uid, { roadmaps });
 
     return res.status(201).json({
       message: "Roadmap generated successfully",
-      roadmap: stages,
+      roadmap: savedRoadmap.roadmap,
       savedRoadmap,
     });
   } catch (error) {
@@ -130,7 +94,7 @@ Only return the JSON output.
 
 export const getRoadmaps = async (req, res) => {
   try {
-    const user = await User.findById(req.user.id);
+    const user = await getDocument(`users/${req.user.uid}`);
     if (!user) return res.status(404).json({ message: "User not found" });
 
     return res.status(200).json({ roadmaps: user.roadmaps || [] });
@@ -142,7 +106,7 @@ export const getRoadmaps = async (req, res) => {
 
 export const getRoadmapById = async (req, res) => {
   try {
-    const user = await User.findById(req.user.id);
+    const user = await getDocument(`users/${req.user.uid}`);
     if (!user) return res.status(404).json({ message: "User not found" });
 
     const roadmap = findRoadmap(user, req.params.id);
@@ -159,16 +123,12 @@ export const updateRoadmapProgress = async (req, res) => {
   try {
     const { completionPercentage, completedStages } = req.body || {};
 
-    if (
-      (completionPercentage === undefined || completionPercentage === null) &&
-      (completedStages === undefined || completedStages === null)
-    ) {
-      return res.status(400).json({
-        message: "completionPercentage or completedStages is required",
-      });
+    const progressError = progressUpdateError(req.body || {});
+    if (progressError) {
+      return res.status(400).json({ message: progressError });
     }
 
-    const user = await User.findById(req.user.id);
+    const user = await getDocument(`users/${req.user.uid}`);
     if (!user) return res.status(404).json({ message: "User not found" });
 
     const roadmap = findRoadmap(user, req.params.id);
@@ -176,11 +136,7 @@ export const updateRoadmapProgress = async (req, res) => {
 
     let percentage;
     if (completionPercentage !== undefined && completionPercentage !== null) {
-      const value = Number(completionPercentage);
-      if (!Number.isFinite(value)) {
-        return res.status(400).json({ message: "Invalid completionPercentage" });
-      }
-      percentage = value;
+      percentage = Number(completionPercentage);
     } else {
       const completed = Array.isArray(completedStages)
         ? completedStages.length
@@ -194,10 +150,16 @@ export const updateRoadmapProgress = async (req, res) => {
       percentage = (completed / Math.max(totalStages, 1)) * 100;
     }
 
-    roadmap.completionPercentage = clampPercentage(percentage);
-    await user.save();
+    const roadmaps = withCompletionPercentage(
+      user.roadmaps || [],
+      req.params.id,
+      percentage
+    );
+    await setDocument("users", req.user.uid, { roadmaps });
 
-    return res.status(200).json({ roadmap });
+    return res.status(200).json({
+      roadmap: findRoadmap({ roadmaps }, req.params.id),
+    });
   } catch (error) {
     console.error("Error updating roadmap progress:", error);
     return res.status(500).json({ message: "Internal server error" });
@@ -206,14 +168,14 @@ export const updateRoadmapProgress = async (req, res) => {
 
 export const deleteRoadmap = async (req, res) => {
   try {
-    const user = await User.findById(req.user.id);
+    const user = await getDocument(`users/${req.user.uid}`);
     if (!user) return res.status(404).json({ message: "User not found" });
 
     const roadmap = findRoadmap(user, req.params.id);
     if (!roadmap) return res.status(404).json({ message: "Roadmap not found" });
 
-    user.roadmaps.pull(roadmap._id);
-    await user.save();
+    const roadmaps = removeRoadmap(user.roadmaps || [], req.params.id);
+    await setDocument("users", req.user.uid, { roadmaps });
 
     return res.status(200).json({ message: "Roadmap deleted successfully" });
   } catch (error) {

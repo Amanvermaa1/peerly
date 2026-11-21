@@ -1,5 +1,5 @@
 import pdfjsLib from "pdfjs-dist/legacy/build/pdf.js";
-import Resume from "../Model/Resume.js";
+import { setDocument } from "../Services/Firestore.js";
 import { getGeminiModel, parseGeminiJson } from "../utils/gemini.js";
 
 /**
@@ -70,11 +70,11 @@ ${resumeText}
     throw new Error("Invalid structured resume data returned by AI");
   }
 
-  await Resume.findOneAndUpdate(
-    { userId },
-    { data: parsed, createdAt: new Date() },
-    { new: true, upsert: true }
-  );
+  await setDocument("resumes", userId, {
+    userId,
+    data: parsed,
+    createdAt: new Date(),
+  });
 
   return true;
 };
@@ -147,7 +147,7 @@ const handleanalyzepdf = async (req, res) => {
       });
     }
 
-    const userId = req.user.id;
+    const userId = req.user.uid;
 
     let resumeText;
     try {

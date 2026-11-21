@@ -28,6 +28,12 @@ const linkGroups = [
   },
 ];
 
+const socialLinks = [
+  ["GitHub", Github, import.meta.env.VITE_GITHUB_URL],
+  ["LinkedIn", Linkedin, import.meta.env.VITE_LINKEDIN_URL],
+  ["X", Twitter, import.meta.env.VITE_X_URL],
+].filter(([, , href]) => Boolean(href));
+
 const Footer = () => (
   <footer className="border-t border-beige-200 bg-beige-100">
     <div className="mx-auto max-w-7xl px-6 py-12">
@@ -37,20 +43,14 @@ const Footer = () => (
             <span className="grid h-9 w-9 place-items-center rounded-xl bg-leaf-600 text-white">
               <Compass size={20} />
             </span>
-            <span className="text-lg font-bold text-stone-900">
-              Campus<span className="text-leaf-700">Compass</span>
-            </span>
+            <span className="text-lg font-bold text-stone-900">Peerly</span>
           </Link>
           <p className="mt-4 max-w-xs text-sm leading-relaxed text-stone-600">
             Navigate your future — track progress, find opportunities, and grow
             your career with confidence.
           </p>
           <div className="mt-5 flex gap-3">
-            {[
-              ["GitHub", Github, "https://github.com"],
-              ["Twitter", Twitter, "https://twitter.com"],
-              ["LinkedIn", Linkedin, "https://linkedin.com"],
-            ].map(([label, Icon, href]) => (
+            {socialLinks.map(([label, Icon, href]) => (
               <a
                 key={label}
                 href={href}

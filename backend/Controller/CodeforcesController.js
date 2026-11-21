@@ -1,6 +1,5 @@
 import axios from "axios";
-import CodeforcesData from "../Model/CodeforcesData.js";
-import User from "../Model/User.js";
+import { getDocument, setDocument } from "../Services/Firestore.js";
 
 const CODEFORCES_URL = "https://codeforces.com/api";
 const REQUEST_TIMEOUT = 10000;
@@ -91,19 +90,19 @@ const buildTopicStats = (submissions) => {
 
 const getAllCodeforcesData = async (req, res) => {
   try {
-    const userId = req.user.id;
+    const uid = req.user.uid;
     const refresh = req.query.refresh === "true";
 
-    if (!userId) return res.status(400).json({ message: "User ID is required" });
+    if (!uid) return res.status(400).json({ message: "User ID is required" });
 
-    const user = await User.findById(userId);
+    const user = await getDocument(`users/${uid}`);
     const handle = user?.platforms?.codeforces;
     if (typeof handle !== "string" || !handle.trim()) {
       return res.status(400).json({ message: "Codeforces handle not linked" });
     }
     const username = handle.trim();
 
-    const cached = await CodeforcesData.findOne({ userId });
+    const cached = await getDocument(`platformData/${uid}/codeforces`);
     const isCacheValid =
       cached &&
       !refresh &&
@@ -129,11 +128,11 @@ const getAllCodeforcesData = async (req, res) => {
       topicAnalysisStats: buildTopicStats(submissions),
     };
 
-    await CodeforcesData.findOneAndUpdate(
-      { userId },
-      { data: finalData, lastUpdated: new Date() },
-      { upsert: true, new: true }
-    );
+    await setDocument(`platformData/${uid}`, "codeforces", {
+      userId: uid,
+      data: finalData,
+      lastUpdated: new Date(),
+    });
 
     return res.status(200).json(finalData);
   } catch (error) {

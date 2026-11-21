@@ -1,13 +1,12 @@
-import User from "../Model/User.js";
-import GitHubData from "../Model/GitHubData.js";
-import LeetCodeData from "../Model/LeetCodeData.js";
-import CodeforcesData from "../Model/CodeforcesData.js";
-import Resume from "../Model/Resume.js";
+import { getDocument, listDocuments } from "../Services/Firestore.js";
 import { getGeminiModel } from "../utils/gemini.js";
+
+const short = (value, max = 120) =>
+  typeof value === "string" ? value.trim().slice(0, max) : "";
 
 const generateAIResponse = async (req, res) => {
   try {
-    const userId = req.user.id;
+    const ownerUid = req.user.uid;
     const { question } = req.body || {};
 
     // Validate before doing any database work.
@@ -15,37 +14,56 @@ const generateAIResponse = async (req, res) => {
       return res.status(400).json({ message: "Question is required." });
     }
 
-    const user = await User.findById(userId);
-    if (!user) return res.status(404).json({ message: "User not found." });
-
-    const [resumedata, githubDataEntry, leetcodeDataEntry, codeforcesDataEntry] =
+    const base = `platformData/${ownerUid}`;
+    const [resumeDoc, githubData, leetcodeData, codeforcesData, events, projects] =
       await Promise.all([
-        Resume.findOne({ userId }),
-        GitHubData.findOne({ userId }),
-        LeetCodeData.findOne({ userId }),
-        CodeforcesData.findOne({ userId }),
+        getDocument(`resumes/${ownerUid}`),
+        getDocument(`${base}/github`),
+        getDocument(`${base}/leetcode`),
+        getDocument(`${base}/codeforces`),
+        listDocuments("events", {
+          where: [["startAt", ">=", new Date()]],
+          orderBy: [["startAt", "asc"]],
+          max: 5,
+        }),
+        listDocuments("projects", {
+          where: [["ownerUid", "==", ownerUid]],
+          orderBy: [["createdAt", "desc"]],
+          max: 5,
+        }),
       ]);
 
     const combinedData = {
-      github: githubDataEntry?.data || null,
-      leetcode: leetcodeDataEntry
+      github: githubData?.data || null,
+      leetcode: leetcodeData
         ? {
-            stats: leetcodeDataEntry.stats,
-            submissionCalendar: leetcodeDataEntry.submissionCalendar,
-            topicAnalysisStats: leetcodeDataEntry.topicAnalysisStats,
-            awards: leetcodeDataEntry.awards,
+            stats: leetcodeData.stats,
+            submissionCalendar: leetcodeData.submissionCalendar,
+            topicAnalysisStats: leetcodeData.topicAnalysisStats,
+            awards: leetcodeData.awards,
           }
         : null,
-      codeforces: codeforcesDataEntry?.data || null,
+      codeforces: codeforcesData?.data || null,
+      upcomingEvents: events.map((event) => ({
+        title: short(event.title),
+        startAt: event.startAt,
+        registrationDeadline: event.registrationDeadline,
+      })),
+      projects: projects.map((project) => ({
+        title: short(project.title),
+        description: short(project.description, 160),
+        averageRating: project.averageRating || 0,
+        feedbackCount: project.feedbackCount || 0,
+      })),
     };
 
     let aiResponse;
     try {
       aiResponse = await generateGeminiResponse(
         combinedData,
-        resumedata,
+        resumeDoc?.data || null,
         question.trim(),
-        user.name
+        req.user.name
       );
     } catch (error) {
       console.error("Gemini API error:", error?.message);
@@ -75,6 +93,8 @@ Answer this question in a maximum of 5 lines: "${question}"
 
 Instructions:
 - Address the user by name.
+- Use upcomingEvents to answer deadline questions; name the event and its date.
+- Use projects to give concrete feedback advice when asked about projects.
 - Do NOT say "Based on the data".
 - Do NOT say "according to your resume or other like this".
 - If the question is unrelated, still give a relevant or general answer.

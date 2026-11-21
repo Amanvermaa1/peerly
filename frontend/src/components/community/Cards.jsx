@@ -46,7 +46,14 @@ const Cards = () => {
     }, []);
 
     const visibleData = input
-        ? data.filter((item) => item?.category === input)
+        ? data.filter((item) => {
+              const query = input.trim().toLowerCase();
+              return [item?.title, item?.category, item?.description].some(
+                  (field) =>
+                      typeof field === "string" &&
+                      field.toLowerCase().includes(query)
+              );
+          })
         : data;
 
     const getLikeCount = (item) =>

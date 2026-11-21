@@ -1,12 +1,15 @@
 # .\venv\Scripts\activate
 
-from flask import Flask, jsonify
-from flask_socketio import SocketIO
+from flask import Flask, jsonify, request
+from flask_socketio import SocketIO, join_room, leave_room
 import cv2
 import mediapipe as mp
 import base64
 import numpy as np
 from datetime import datetime
+from posture import score_posture
+from session import clear_room, get_room, room_from_payload, set_room
+from eye_contact import score_haar_eye_contact
 
 # Initialize Flask and Socket.IO
 app = Flask(__name__)
@@ -14,20 +17,27 @@ socketio = SocketIO(app, cors_allowed_origins="*", async_mode="eventlet")
 
 # Initialize MediaPipe components. MediaPipe 1.x removed the legacy
 # `mp.solutions` API, so fall back to OpenCV's Haar cascade when it is not
-# available. Face detection keeps working; eye-contact scoring reports 0.
+# available. Face detection keeps working; eye-contact scoring uses a
+# Haar eye cascade in the fallback path.
 LEGACY_MEDIAPIPE = hasattr(mp, "solutions")
 if LEGACY_MEDIAPIPE:
     mp_face_detection = mp.solutions.face_detection
     mp_face_mesh = mp.solutions.face_mesh
+    mp_pose = mp.solutions.pose
     face_detection = mp_face_detection.FaceDetection(min_detection_confidence=0.6)
     face_mesh = mp_face_mesh.FaceMesh(min_detection_confidence=0.5)
+    pose = mp_pose.Pose(min_detection_confidence=0.5, min_tracking_confidence=0.5)
 else:
+    pose = None
     face_cascade = cv2.CascadeClassifier(
         cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
     )
+    eye_cascade = cv2.CascadeClassifier(
+        cv2.data.haarcascades + "haarcascade_eye.xml"
+    )
     print(
         "Warning: MediaPipe legacy solutions are unavailable; "
-        "using OpenCV face detection (eye-contact scoring disabled)."
+        "using OpenCV face and eye detection for eye-contact scoring."
     )
 
 
@@ -56,6 +66,11 @@ def calculate_eye_contact_percentage(face_landmarks, image_width, image_height):
         return round(((dx_score + dy_score) / 2) * 100, 2)
     except Exception:
         return 0.0
+
+
+def calculate_posture_score(pose_landmarks, image_width, image_height):
+    """Score upper-body posture from MediaPipe pose landmarks."""
+    return score_posture(pose_landmarks.landmark, image_width, image_height)
 
 
 def process_frame(data):
@@ -109,24 +124,49 @@ def process_frame(data):
                 gray, scaleFactor=1.1, minNeighbors=5, minSize=(60, 60)
             )
             for (x, y, w, h) in detections:
+                eyes = []
+                if eye_cascade is not None and not eye_cascade.empty():
+                    eye_detections = eye_cascade.detectMultiScale(
+                        gray[y:y + h, x:x + w],
+                        scaleFactor=1.1,
+                        minNeighbors=5,
+                        minSize=(15, 15),
+                    )
+                    eyes = [
+                        (int(x + ex), int(y + ey), int(ew), int(eh))
+                        for ex, ey, ew, eh in eye_detections
+                    ]
                 faces.append({
                     "x": int(x),
                     "y": int(y),
                     "width": int(w),
                     "height": int(h),
                     "confidence": 1.0,
-                    "eye_contact_percentage": 0.0,
+                    "eye_contact_percentage": score_haar_eye_contact(
+                        (int(x), int(y), int(w), int(h)), eyes
+                    ),
                 })
+
+        posture_score = None
+        if pose is not None:
+            pose_results = pose.process(image_rgb)
+            if pose_results.pose_landmarks:
+                posture_score = calculate_posture_score(
+                    pose_results.pose_landmarks, width, height
+                )
 
         warnings = []
         if not faces:
             warnings.append("No face detected")
         elif len(faces) > 1:
             warnings.append("Multiple faces detected")
+        if posture_score is not None and posture_score < 60:
+            warnings.append("Slouched posture detected. Sit up straight.")
 
         return {
             "faces": faces,
             "total_faces": len(faces),
+            "posture_score": posture_score,
             "warnings": warnings,
             "timestamp": datetime.now().isoformat()
         }
@@ -135,11 +175,40 @@ def process_frame(data):
         return {"error": str(e)}
 
 
+@socketio.on("join_interview")
+def join_interview(data):
+    """Join the socket to the room for the requested interview."""
+    room = room_from_payload(data)
+    if room is None:
+        return
+    old_room = get_room(request.sid)
+    if old_room and old_room != room:
+        leave_room(old_room)
+    join_room(room)
+    set_room(request.sid, room)
+
+
+@socketio.on("leave_interview")
+def leave_interview(data):
+    """Leave the room for the requested interview."""
+    room = room_from_payload(data)
+    if room is None:
+        return
+    leave_room(room)
+    clear_room(request.sid, room)
+
+
+@socketio.on("disconnect")
+def handle_disconnect():
+    """Drop room state when a socket disconnects."""
+    clear_room(request.sid)
+
+
 @socketio.on("video_frame")
 def handle_frame(data):
     """Handle video frame events from the client."""
     result = process_frame(data)
-    socketio.emit("face_data", result)
+    socketio.emit("face_data", result, to=get_room(request.sid) or request.sid)
 
 
 if __name__ == "__main__":
