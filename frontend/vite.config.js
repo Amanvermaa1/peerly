@@ -6,8 +6,10 @@ import path from "path"
 export default defineConfig({
   plugins: [react()],
   resolve: {
-    alias: {
-      "@": path.resolve(__dirname, "./src"),
-    },
+    alias: [
+      { find: "@", replacement: path.resolve(__dirname, "./src") },
+      // Full lottie-web evaluates expressions with eval(); the light build does not.
+      { find: /^lottie-web$/, replacement: "lottie-web/build/player/lottie_light" },
+    ],
   },
 });

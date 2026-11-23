@@ -74,7 +74,9 @@ const handleGetLeaderboard = async (req, res) => {
       };
     });
 
-    leaderboardUsers.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+    leaderboardUsers.sort(
+      (a, b) => b.score - a.score || String(a.name || "").localeCompare(String(b.name || ""))
+    );
     leaderboardUsers.forEach((user, index) => {
       user.rank = index + 1;
     });

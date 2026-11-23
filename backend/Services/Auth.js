@@ -12,6 +12,7 @@ export async function getUser(token) {
       name: decoded.name,
     };
   } catch (error) {
+    console.error("Firebase token verification failed:", error?.code || error.message);
     return null;
   }
 }

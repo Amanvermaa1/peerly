@@ -39,16 +39,26 @@ const toggleSubscription = async (req, res, subscribe) => {
   }
 };
 
+const eventTime = (event) => {
+  const value = event?.startAt;
+  const time = value instanceof Date ? value.getTime() : new Date(value || "").getTime();
+  return Number.isNaN(time) ? 0 : time;
+};
+
 export const listEvents = async (req, res) => {
   try {
-    const options = { max: 100 };
-    if (req.query.upcoming === "true") {
-      options.where = [["startAt", ">=", new Date()]];
-      options.orderBy = [["startAt", "asc"]];
+    const upcoming = req.query.upcoming === "true";
+    let events = await listDocuments(COLLECTION, { max: 100 });
+
+    if (upcoming) {
+      const now = Date.now();
+      events = events.filter((event) => eventTime(event) >= now);
+      events.sort((a, b) => eventTime(a) - eventTime(b));
     } else {
-      options.orderBy = [["startAt", "desc"]];
+      events.sort((a, b) => eventTime(b) - eventTime(a));
     }
-    return res.status(200).json(await listDocuments(COLLECTION, options));
+
+    return res.status(200).json(events);
   } catch (error) {
     console.error("Error listing events:", error);
     return res.status(500).json({ message: "Internal server error" });

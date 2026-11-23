@@ -4,7 +4,8 @@ import App from "./App";
 import { initializeAuth } from "./Features/Auth/authInit";
 import { store } from "./App/Store";
 
-if ("serviceWorker" in navigator && import.meta.env.VITE_FIREBASE_VAPID_KEY) {
+const vapidKey = import.meta.env.VITE_FIREBASE_VAPID_KEY;
+if ("serviceWorker" in navigator && vapidKey && !vapidKey.startsWith("your-")) {
   const query = new URLSearchParams({
     apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
     projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,

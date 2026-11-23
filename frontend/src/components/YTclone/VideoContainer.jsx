@@ -6,6 +6,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { setHomeVideos } from "../../Features/Auth/storeSlices.js";
 
 const YOUTUBE_KEY = import.meta.env.VITE_YOUTUBE_API_KEY;
+const hasYouTubeKey = () => Boolean(YOUTUBE_KEY) && !YOUTUBE_KEY.startsWith("your-");
 
 // ISO 8601 durations: PT#H#M#S (any component may be missing).
 const parseDuration = (duration = "") => {
@@ -25,6 +26,13 @@ const VideoContainer = () => {
 
   useEffect(() => {
     const fetchVideosByCategory = async () => {
+      if (!hasYouTubeKey()) {
+        setLoading(false);
+        setError("YouTube API key not configured.");
+        dispatch(setHomeVideos([]));
+        return;
+      }
+
       setLoading(true);
       setError(null);
       try {

@@ -1,7 +1,7 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { getFirestore } from "../Config/Firebase.js";
 
-const db = getFirestore();
+const getDb = () => getFirestore();
 
 // Firestore Timestamps are not JSON-serializable. Convert them to Dates so the
 // existing API keeps returning ISO strings for createdAt/updatedAt.
@@ -23,7 +23,7 @@ function fromSnapshot(snapshot) {
 
 export const getDocument = async (path) => {
   if (!path) return null;
-  return fromSnapshot(await db.doc(path).get());
+  return fromSnapshot(await getDb().doc(path).get());
 };
 
 export const getOwnedDocument = async (collectionPath, id, ownerUid) => {
@@ -36,7 +36,7 @@ export const listDocuments = async (
   path,
   { where: filters = [], orderBy: ordering = [], max } = {}
 ) => {
-  let query = db.collection(path);
+  let query = getDb().collection(path);
   for (const [field, operator, value] of filters) {
     query = query.where(field, operator, value);
   }
@@ -49,7 +49,7 @@ export const listDocuments = async (
 };
 
 export const createDocument = async (path, data) => {
-  const ref = await db.collection(path).add({
+  const ref = await getDb().collection(path).add({
     ...data,
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
@@ -58,7 +58,7 @@ export const createDocument = async (path, data) => {
 };
 
 export const createDocumentWithId = async (path, id, data) => {
-  const ref = db.doc(`${path}/${id}`);
+  const ref = getDb().doc(`${path}/${id}`);
   await ref.create({
     ...data,
     createdAt: FieldValue.serverTimestamp(),
@@ -68,7 +68,7 @@ export const createDocumentWithId = async (path, id, data) => {
 };
 
 export const setDocument = async (path, id, data, { merge = true } = {}) => {
-  const ref = db.doc(`${path}/${id}`);
+  const ref = getDb().doc(`${path}/${id}`);
   await ref.set(
     { ...data, updatedAt: FieldValue.serverTimestamp() },
     { merge }
@@ -77,12 +77,12 @@ export const setDocument = async (path, id, data, { merge = true } = {}) => {
 };
 
 export const updateDocument = async (path, id, data) => {
-  const ref = db.doc(`${path}/${id}`);
+  const ref = getDb().doc(`${path}/${id}`);
   await ref.update({ ...data, updatedAt: FieldValue.serverTimestamp() });
   return getDocument(`${path}/${id}`);
 };
 
-export const deleteDocument = async (path, id) => db.doc(`${path}/${id}`).delete();
+export const deleteDocument = async (path, id) => getDb().doc(`${path}/${id}`).delete();
 
 export const serverTimestamp = () => FieldValue.serverTimestamp();
 export { FieldValue };

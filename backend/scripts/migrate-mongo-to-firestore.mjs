@@ -7,11 +7,8 @@
  * It never deletes Mongo data. It stops when a Mongo user has no matching
  * Firebase Auth account (match by UID, then by email).
  */
-import dotenv from "dotenv";
+import "dotenv/config";
 import mongoose from "mongoose";
-import { fileURLToPath } from "node:url";
-
-dotenv.config({ path: fileURLToPath(new URL("../.env", import.meta.url)) });
 
 import connectDB from "../Config/Connection.js";
 import { getAuth, getFirestore } from "../Config/Firebase.js";

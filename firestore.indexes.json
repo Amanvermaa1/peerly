@@ -17,11 +17,6 @@
       ]
     },
     {
-      "collectionGroup": "groups",
-      "queryScope": "COLLECTION",
-      "fields": [{ "fieldPath": "slug", "order": "ASCENDING" }]
-    },
-    {
       "collectionGroup": "interviews",
       "queryScope": "COLLECTION",
       "fields": [
