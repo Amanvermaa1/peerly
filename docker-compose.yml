@@ -20,8 +20,8 @@ services:
     build:
       context: ./frontend
       args:
-        VITE_API_URL: /api
-        VITE_API_FLASK_URL: /socket.io
+        VITE_API_URL: http://localhost:8080
+        VITE_API_FLASK_URL: http://localhost:8080
         VITE_YOUTUBE_API_KEY: ${VITE_YOUTUBE_API_KEY:-}
         VITE_TINYMCE_API_KEY: ${VITE_TINYMCE_API_KEY:-}
         VITE_FIREBASE_API_KEY: ${VITE_FIREBASE_API_KEY:-}

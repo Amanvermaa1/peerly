@@ -4,6 +4,9 @@ node_modules
 Dockerfile
 npm-debug.log
 .env
+serviceAccountKey.json
+*serviceAccount*.json
+*firebase*service-account*.json
 .vscode
 .idea
 dist

@@ -192,20 +192,20 @@ Application data lives in Firestore, not in a container volume. See `backend/scr
 
 ### `backend/.env`
 
-| Variable                                                               | Default                 | Description                                    |
-| ---------------------------------------------------------------------- | ----------------------- | ---------------------------------------------- |
-| `PORT`                                                                 | `4000`                  | Express port                                   |
-| `NODE_ENV`                                                             | `development`           | Runtime mode                                   |
-| `CORS_ORIGIN`                                                          | `http://localhost:5173` | Comma-separated allowed origins                |
-| `MONGODB_URI`                                                          | none                    | Migration source only; used by `npm run migrate:firestore` |
-| `FIREBASE_SERVICE_ACCOUNT_JSON`                                        | none                    | Admin SDK service account as one-line JSON     |
-| `GEMINI_API_KEY`                                                       | placeholder             | Primary Gemini key                             |
-| `GEMINI_MODEL`                                                         | `gemini-2.5-flash`      | Model used for generation                      |
-| `GITHUB_TOKEN`                                                         | placeholder             | GitHub API token (optional)                    |
-| `ENABLE_EMAIL_REMINDERS`                                               | `false`                 | Enables the cron mail job only when `true`     |
-| `ENABLE_PUSH_REMINDERS`                                                | `false`                 | Enables the FCM deadline cron only when `true` |
-| `REMINDER_SCHEDULE`                                                    | `0 9 * * *`             | Cron schedule for reminders                    |
-| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASSWORD`, `MAIL_FROM`    | SMTP defaults           | Email reminder transport                       |
+| Variable                                                            | Default                 | Description                                                |
+| ------------------------------------------------------------------- | ----------------------- | ---------------------------------------------------------- |
+| `PORT`                                                              | `4000`                  | Express port                                               |
+| `NODE_ENV`                                                          | `development`           | Runtime mode                                               |
+| `CORS_ORIGIN`                                                       | `http://localhost:5173` | Comma-separated allowed origins                            |
+| `MONGODB_URI`                                                       | none                    | Migration source only; used by `npm run migrate:firestore` |
+| `FIREBASE_SERVICE_ACCOUNT_JSON`                                     | none                    | Admin SDK service account as one-line JSON                 |
+| `GEMINI_API_KEY`                                                    | placeholder             | Primary Gemini key                                         |
+| `GEMINI_MODEL`                                                      | `gemini-2.5-flash`      | Model used for generation                                  |
+| `GITHUB_TOKEN`                                                      | placeholder             | GitHub API token (optional)                                |
+| `ENABLE_EMAIL_REMINDERS`                                            | `false`                 | Enables the cron mail job only when `true`                 |
+| `ENABLE_PUSH_REMINDERS`                                             | `false`                 | Enables the FCM deadline cron only when `true`             |
+| `REMINDER_SCHEDULE`                                                 | `0 9 * * *`             | Cron schedule for reminders                                |
+| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASSWORD`, `MAIL_FROM` | SMTP defaults           | Email reminder transport                                   |
 
 `FIREBASE_SERVICE_ACCOUNT_JSON` is a secret. Put the real value in `backend/.env` only. `GOOGLE_APPLICATION_CREDENTIALS` is accepted as an alternative. Express verifies the Firebase ID token from `Authorization: Bearer <token>`, ensures a `users/{uid}` profile, and uses the UID as the API user id.
 
@@ -301,6 +301,7 @@ docker compose down
 
 - **Backend on Vercel**: `backend/vercel.json` treats `index.js` as a serverless function. Set `FIREBASE_SERVICE_ACCOUNT_JSON` and the other backend variables in the Vercel dashboard; no database service is needed.
 - **Frontend on Vercel/Netlify**: build `frontend/` with `npm run build` and publish `dist/`. Set `VITE_API_URL` to the deployed backend URL before building.
+- **Render full stack**: deploy the repository with `render.yaml`. It creates a static frontend plus Docker web services for the Express API and Flask vision service. Add `FIREBASE_SERVICE_ACCOUNT_JSON`, `GEMINI_API_KEY`, and `GITHUB_TOKEN` as secret environment variables.
 - **Docker**: build args for `VITE_*` variables are baked into the static bundle at image-build time; pass them with `docker compose build` or CI env vars.
 - Deploy `firestore.rules` and `storage.rules` with the Firebase project. Client rules are read-only on public collections; writes go through Express.
 - Keep real API keys out of Git. `.env` files should remain untracked.
@@ -309,17 +310,17 @@ docker compose down
 
 ## Troubleshooting
 
-| Problem                                                      | Fix                                                                                                                      |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| Problem                                                      | Fix                                                                                                                                         |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/health/ready` returns `503`                                | Check `FIREBASE_SERVICE_ACCOUNT_JSON` in `backend/.env`, that Firestore is enabled, and that the service account has Datastore User access. |
-| `Gemini is not configured`                                   | Set a real `GEMINI_API_KEY` in `backend/.env` and restart the backend.                                                   |
-| Login fails with `Please login` / `Invalid or expired token` | Clear browser `localStorage` (`token`, `persisted-auth`) and sign in again.                                              |
-| Face analysis does not start                                 | Start the Flask service and make sure `VITE_API_FLASK_URL` points to it.                                                 |
-| `pip.exe` is blocked by Windows policy                       | Use `python -m pip install -r requirements.txt` from the activated venv instead of `pip install ...`.                    |
-| MediaPipe legacy-solutions warning                           | The Flask service falls back to OpenCV face detection; install `mediapipe<0.11` on Python ≤3.11 for eye-contact scoring. |
-| YouTube/TinyMCE features are empty                           | Add the corresponding `VITE_*` key and restart the Vite dev server.                                                      |
-| CORS errors in the browser                                   | Set `CORS_ORIGIN` in `backend/.env` to your frontend origin.                                                             |
-| Build fails on fresh Docker image                            | Make sure `package-lock.json` files are present; they are committed.                                                     |
+| `Gemini is not configured`                                   | Set a real `GEMINI_API_KEY` in `backend/.env` and restart the backend.                                                                      |
+| Login fails with `Please login` / `Invalid or expired token` | Clear browser `localStorage` (`token`, `persisted-auth`) and sign in again.                                                                 |
+| Face analysis does not start                                 | Start the Flask service and make sure `VITE_API_FLASK_URL` points to it.                                                                    |
+| `pip.exe` is blocked by Windows policy                       | Use `python -m pip install -r requirements.txt` from the activated venv instead of `pip install ...`.                                       |
+| MediaPipe legacy-solutions warning                           | The Flask service falls back to OpenCV face detection; install `mediapipe<0.11` on Python ≤3.11 for eye-contact scoring.                    |
+| YouTube/TinyMCE features are empty                           | Add the corresponding `VITE_*` key and restart the Vite dev server.                                                                         |
+| CORS errors in the browser                                   | Set `CORS_ORIGIN` in `backend/.env` to your frontend origin.                                                                                |
+| Build fails on fresh Docker image                            | Make sure `package-lock.json` files are present; they are committed.                                                                        |
 
 ---
 
